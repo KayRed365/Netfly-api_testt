@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: french-stream-api
+    name: netfly-api
     env: python
     region: frankfurt
     plan: free
