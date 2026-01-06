@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: french-stream-api
+    env: python
+    region: frankfurt
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 2 --threads 4 --timeout 120
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: API_KEY
+        value: netfly$404#581919
+      - key: RATE_LIMIT
+        value: 100 per hour
+      - key: FLASK_ENV
+        value: production
