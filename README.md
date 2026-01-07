@@ -1,138 +1,65 @@
-# 🎬 French-Stream API - Version Sécurisée
+# 🎬 French-Stream API v2.0 - Architecture Modulaire
 
-API REST sécurisée pour rechercher et extraire des informations de films depuis French-Stream.
+API REST complète pour films, séries et TV en direct depuis French-Stream.
 
-## 🔐 Fonctionnalités de sécurité
+## 🚀 Nouveautés v2.0
 
-✅ **Authentification par clé API** - Protection contre l'utilisation non autorisée  
-✅ **Rate limiting** - Limite le nombre de requêtes par IP  
-✅ **User-Agent rotatif** - Évite la détection anti-scraping  
-✅ **Headers dynamiques** - Simule un navigateur réel  
-✅ **Retry automatique** - Gestion des erreurs réseau  
-✅ **Validation des URLs** - Empêche les injections malveillantes  
-✅ **CORS configuré** - Contrôle d'accès cross-origin  
+✨ **Architecture modulaire** - Code organisé par fonctionnalité  
+✨ **Support séries** - Extraction complète de toutes les saisons  
+✨ **Live TV** - Accès aux chaînes TV en direct  
+✨ **Top contenus** - Endpoints pour les films/séries du moment  
+✨ **Meilleure performance** - Code optimisé et structuré  
 
 ---
 
-## 🚀 Déploiement sur Render
-
-### Étape 1: Créer le dépôt GitHub
-
-```bash
-# Clonez ou créez un nouveau dépôt
-mkdir french-stream-api
-cd french-stream-api
-
-# Créez les fichiers (voir structure ci-dessous)
-# Puis initialisez git
-git init
-git add .
-git commit -m "Initial commit: API sécurisée"
-git branch -M main
-git remote add origin https://github.com/VOTRE_USERNAME/french-stream-api.git
-git push -u origin main
-```
-
-### Étape 2: Déployer sur Render
-
-1. **Créez un compte** sur [render.com](https://render.com)
-2. Cliquez sur **"New +"** → **"Web Service"**
-3. **Connectez votre dépôt** GitHub
-4. Render détectera automatiquement `render.yaml`
-5. **IMPORTANT**: Dans les variables d'environnement, Render va générer automatiquement `API_KEY`
-6. Cliquez sur **"Create Web Service"**
-7. Attendez le déploiement (3-5 minutes)
-
-### Étape 3: Votre clé API
-
-Votre clé API est déjà configurée dans `render.yaml` :
-
-```
-API_KEY = netfly$404#581919
-```
-
-**Utilisez cette clé pour toutes vos requêtes !**
-
----
-
-## 📂 Structure des fichiers
+## 📂 Structure du Projet
 
 ```
 french-stream-api/
-├── app.py              # API Flask avec sécurité
-├── requirements.txt    # Dépendances Python
-├── render.yaml        # Configuration Render (auto-déploiement)
-├── .env.example       # Template variables d'environnement
-├── .gitignore         # Fichiers à ignorer
-└── README.md          # Cette documentation
+├── app.py              # API principale Flask
+├── modules/
+│   ├── movies.py       # Gestion films
+│   ├── series.py       # Gestion séries
+│   └── live_tv.py      # Gestion live TV
+├── requirements.txt
+├── render.yaml
+└── README.md
 ```
 
 ---
 
-## 📡 Utilisation de l'API
+## 🔐 Authentification
 
-### 🔑 Authentification
-
-Toutes les requêtes nécessitent une clé API. Deux méthodes:
-
-**Méthode 1: Header (recommandé)**
-```bash
-curl -H "X-API-Key: netfly$404#581919" "https://your-app.onrender.com/search?q=Dune"
-```
-
-**Méthode 2: Query parameter**
-```bash
-curl "https://your-app.onrender.com/search?q=Dune&api_key=netfly$404#581919"
-```
-
-### 📊 Limites de taux
-
-- **Recherche** (`/search`): 30 requêtes/minute
-- **Film** (`/movie`): 20 requêtes/minute
-- **Extraction** (`/extract`): 15 requêtes/minute
-- **Global**: 100 requêtes/heure par IP
-
----
-
-## 🛠️ Endpoints
-
-### 1. Documentation - `GET /`
-
-Affiche la documentation et la configuration de sécurité.
+Toutes les requêtes nécessitent la clé API :
 
 ```bash
-curl https://your-app.onrender.com/
+X-API-Key: netfly$404#581919
 ```
 
-**Réponse:**
-```json
-{
-  "name": "French-Stream API",
-  "version": "2.0.0",
-  "security": {
-    "authentication": "Clé API requise",
-    "rate_limit": "100 par heure"
-  }
-}
+**Exemple :**
+```bash
+curl -H "X-API-Key: netfly$404#581919" "https://your-app.onrender.com/movies/top"
 ```
 
 ---
 
-### 2. Recherche - `GET /search`
+## 📡 Endpoints
 
-Recherche des films par titre.
+### 🎬 Films
 
-**Paramètres:**
-- `q` (requis): Titre du film
-- `limit` (optionnel): Nombre de résultats (max: 10, défaut: 10)
+#### `GET /search/movies`
+Recherche de films par titre.
 
-**Exemple:**
+**Paramètres :**
+- `q` (requis) : Titre du film
+- `limit` (optionnel) : Nombre de résultats (max: 20, défaut: 10)
+
 ```bash
 curl -H "X-API-Key: netfly$404#581919" \
-  "https://your-app.onrender.com/search?q=Dune&limit=5"
+  "https://your-app.onrender.com/search/movies?q=Dune&limit=5"
 ```
 
-**Réponse:**
+**Réponse :**
 ```json
 {
   "query": "Dune",
@@ -140,97 +67,230 @@ curl -H "X-API-Key: netfly$404#581919" \
   "results": [
     {
       "title": "Dune : Deuxième partie (2024)",
-      "url": "https://french-stream.one/15116633-dune-deuxime-partie.html",
-      "image": "https://image.tmdb.org/t/p/w300/..."
+      "url": "https://french-stream.one/...",
+      "image": "https://..."
     }
   ]
 }
 ```
 
----
+#### `GET /movies/top`
+Top films du moment.
 
-### 3. Film par URL - `GET /movie`
+**Paramètres :**
+- `page` (optionnel) : Numéro de page (défaut: 1)
 
-Extrait toutes les informations d'un film.
-
-**Paramètres:**
-- `url` (requis): URL complète du film
-
-**Exemple:**
 ```bash
 curl -H "X-API-Key: netfly$404#581919" \
-  "https://your-app.onrender.com/movie?url=https://french-stream.one/15123505-zootopie-2.html"
+  "https://your-app.onrender.com/movies/top?page=1"
 ```
 
-**Réponse complète:**
+#### `GET /movies/details`
+Détails complets d'un film.
+
+**Paramètres :**
+- `url` (requis) : URL complète du film
+
+```bash
+curl -H "X-API-Key: netfly$404#581919" \
+  "https://your-app.onrender.com/movies/details?url=https://french-stream.one/..."
+```
+
+**Réponse complète :**
 ```json
 {
-  "url": "https://french-stream.one/15123505-zootopie-2.html",
   "title": "Zootopie 2",
   "year": "2025",
-  "description": "Judy Hopps et Nick Wilde...",
-  "cover": "https://image.tmdb.org/t/p/w300/...",
-  "trailer": "https://www.youtube.com/watch?v=...",
+  "description": "...",
+  "cover": "https://...",
+  "trailer": "https://youtube.com/...",
   "details": {
-    "genres": ["Animation", "Comédie", "Aventure"],
+    "genres": ["Animation", "Comédie"],
     "duration": "1h48",
-    "quality": "HDSCR",
-    "language": "VF+VOSTFR",
-    "director": "Jared Bush",
-    "budget": "150 millions $"
+    "quality": "HDSCR"
   },
   "cast": [
     {
       "name": "Ginnifer Goodwin",
-      "role": "Judy Hopps",
+      "character": "Judy Hopps",
       "image": "https://..."
     }
   ],
   "streaming": [
     {
-      "url": "https://fsvid.lol/embed-...",
+      "url": "https://...",
       "player": "PREMIUM",
       "version": "VF"
     }
   ],
   "downloads": [
     {
-      "url": "https://vidzy.org/d/..._n.html",
-      "quality": "moyenne",
-      "type": "direct"
+      "url": "https://...",
+      "quality": "moyenne"
     }
   ],
-  "comments": [
-    "J'attends impatiemment la sortie HD..."
-  ]
+  "comments": ["..."]
 }
 ```
 
 ---
 
-### 4. Extraction rapide - `GET /extract`
+### 📺 Séries
 
-Recherche et extraction en une requête.
+#### `GET /search/series`
+Recherche de séries.
 
-**Paramètres:**
-- `q` (requis): Titre du film
-- `full` (optionnel): `true` pour extraction complète
-
-**Exemple simple:**
 ```bash
 curl -H "X-API-Key: netfly$404#581919" \
-  "https://your-app.onrender.com/extract?q=Avatar"
+  "https://your-app.onrender.com/search/series?q=Game%20of%20Thrones"
 ```
 
-**Exemple complet:**
+**Réponse :**
+```json
+{
+  "query": "Game of Thrones",
+  "count": 8,
+  "results": [
+    {
+      "title": "Game of Thrones - Saison 1",
+      "season_number": 1,
+      "url": "https://...",
+      "image": "https://..."
+    }
+  ]
+}
+```
+
+#### `GET /series/top`
+Top séries du moment.
+
 ```bash
 curl -H "X-API-Key: netfly$404#581919" \
-  "https://your-app.onrender.com/extract?q=Avatar&full=true"
+  "https://your-app.onrender.com/series/top?page=1"
+```
+
+#### `GET /series/details`
+Extraction complète de toutes les saisons.
+
+**Paramètres :**
+- `q` (requis) : Nom de la série
+- `max_seasons` (optionnel) : Nombre max de saisons (défaut: 5)
+
+```bash
+curl -H "X-API-Key: netfly$404#581919" \
+  "https://your-app.onrender.com/series/details?q=Breaking%20Bad&max_seasons=3"
+```
+
+**Réponse :**
+```json
+{
+  "series_name": "Breaking Bad",
+  "seasons_count": 3,
+  "total_episodes": 36,
+  "seasons": [
+    {
+      "title": "Breaking Bad - Saison 1",
+      "season_number": 1,
+      "episode_count": 7,
+      "episodes": [
+        {
+          "episode_number": 1,
+          "title": "Chats perchés",
+          "synopsis": "...",
+          "poster": "https://...",
+          "streaming_vf": [
+            {
+              "url": "https://...",
+              "player": "PREMIUM"
+            }
+          ],
+          "streaming_vostfr": [...],
+          "downloads": [...]
+        }
+      ],
+      "cast": [...],
+      "details": {...}
+    }
+  ]
+}
+```
+
+#### `GET /series/season`
+Détails d'une saison spécifique.
+
+```bash
+curl -H "X-API-Key: netfly$404#581919" \
+  "https://your-app.onrender.com/series/season?url=https://..."
 ```
 
 ---
 
-## 💻 Exemples de code
+### 📡 Live TV
+
+#### `GET /live/channels`
+Liste toutes les chaînes TV disponibles.
+
+```bash
+curl -H "X-API-Key: netfly$404#581919" \
+  "https://your-app.onrender.com/live/channels"
+```
+
+**Réponse :**
+```json
+{
+  "total": 150,
+  "categories": {
+    "Sport": [
+      {
+        "name": "RMC Sport 1",
+        "url": "https://fstv.fun/...",
+        "newsid": "12345",
+        "logo": "https://...",
+        "category": "Sport",
+        "player_url": "https://fstv.fun/player/fsplayer.php?id=12345"
+      }
+    ],
+    "Généraliste": [...]
+  },
+  "all_channels": [...]
+}
+```
+
+#### `GET /live/channel`
+Player d'une chaîne spécifique.
+
+**Paramètres :**
+- `url` (requis) : URL de la chaîne
+
+```bash
+curl -H "X-API-Key: netfly$404#581919" \
+  "https://your-app.onrender.com/live/channel?url=https://fstv.fun/..."
+```
+
+**Réponse :**
+```json
+{
+  "url": "https://fstv.fun/...",
+  "player_url": "https://fstv.fun/player/fsplayer.php?id=12345",
+  "stream_id": "12345"
+}
+```
+
+---
+
+## 📊 Limites de Taux
+
+- **Recherche** : 30 requêtes/minute
+- **Top contenus** : 20 requêtes/minute
+- **Détails** : 20 requêtes/minute
+- **Séries complètes** : 15 requêtes/minute
+- **Live TV liste** : 10 requêtes/minute
+- **Live TV player** : 30 requêtes/minute
+- **Global** : 100 requêtes/heure
+
+---
+
+## 💻 Exemples de Code
 
 ### Python
 
@@ -241,86 +301,70 @@ API_KEY = "netfly$404#581919"
 BASE_URL = "https://your-app.onrender.com"
 HEADERS = {"X-API-Key": API_KEY}
 
-# Recherche
+# Rechercher une série
 response = requests.get(
-    f"{BASE_URL}/search",
+    f"{BASE_URL}/search/series",
     headers=HEADERS,
-    params={"q": "Dune", "limit": 5}
+    params={"q": "Breaking Bad", "limit": 5}
 )
-movies = response.json()["results"]
+series = response.json()["results"]
 
-# Extraction complète
+# Extraire toutes les saisons
 response = requests.get(
-    f"{BASE_URL}/extract",
+    f"{BASE_URL}/series/details",
     headers=HEADERS,
-    params={"q": "Avatar", "full": "true"}
+    params={"q": "Breaking Bad", "max_seasons": 3}
 )
-movie = response.json()
+full_series = response.json()
 
-print(f"Titre: {movie['title']}")
-print(f"Casting: {len(movie['cast'])} acteurs")
-print(f"Streaming: {len(movie['streaming'])} liens")
+print(f"Série: {full_series['series_name']}")
+print(f"Saisons: {full_series['seasons_count']}")
+print(f"Épisodes: {full_series['total_episodes']}")
+
+# Lister chaînes TV
+response = requests.get(
+    f"{BASE_URL}/live/channels",
+    headers=HEADERS
+)
+channels = response.json()
+
+print(f"Chaînes disponibles: {channels['total']}")
+for category, chans in channels['categories'].items():
+    print(f"{category}: {len(chans)} chaînes")
 ```
 
-### JavaScript (Node.js)
-
-```javascript
-const axios = require('axios');
-
-const API_KEY = 'netfly$404#581919';
-const BASE_URL = 'https://your-app.onrender.com';
-
-// Recherche
-const searchMovie = async (query) => {
-  const response = await axios.get(`${BASE_URL}/search`, {
-    headers: { 'X-API-Key': API_KEY },
-    params: { q: query, limit: 5 }
-  });
-  return response.data.results;
-};
-
-// Extraction complète
-const getMovieInfo = async (query) => {
-  const response = await axios.get(`${BASE_URL}/extract`, {
-    headers: { 'X-API-Key': API_KEY },
-    params: { q: query, full: 'true' }
-  });
-  return response.data;
-};
-
-// Usage
-(async () => {
-  const movies = await searchMovie('Dune');
-  console.log(`Trouvé ${movies.length} films`);
-  
-  const movie = await getMovieInfo('Avatar');
-  console.log(`Titre: ${movie.title}`);
-  console.log(`Casting: ${movie.cast.length} acteurs`);
-})();
-```
-
-### JavaScript (Browser/Fetch)
+### JavaScript (Fetch)
 
 ```javascript
 const API_KEY = 'netfly$404#581919';
 const BASE_URL = 'https://your-app.onrender.com';
 
-// Recherche
+// Rechercher un film
 async function searchMovie(query) {
   const response = await fetch(
-    `${BASE_URL}/search?q=${encodeURIComponent(query)}&limit=5`,
+    `${BASE_URL}/search/movies?q=${encodeURIComponent(query)}`,
     {
       headers: { 'X-API-Key': API_KEY }
     }
   );
-  const data = await response.json();
-  return data.results;
+  return await response.json();
 }
 
-// Extraction complète
-async function getMovieInfo(query) {
+// Top séries
+async function getTopSeries() {
   const response = await fetch(
-    `${BASE_URL}/extract?q=${encodeURIComponent(query)}&full=true`,
+    `${BASE_URL}/series/top?page=1`,
+    {
+      headers: { 'X-API-Key': API_KEY }
+    }
+  );
+  return await response.json();
+}
+
+// Chaînes TV
+async function getTVChannels() {
+  const response = await fetch(
+    `${BASE_URL}/live/channels`,
     {
       headers: { 'X-API-Key': API_KEY }
     }
@@ -329,88 +373,66 @@ async function getMovieInfo(query) {
 }
 
 // Usage
-searchMovie('Dune').then(movies => {
-  console.log(`Trouvé ${movies.length} films`);
+searchMovie('Avatar').then(data => {
+  console.log(`Trouvé ${data.count} films`);
 });
-
-getMovieInfo('Avatar').then(movie => {
-  console.log(`Titre: ${movie.title}`);
-  console.log(`Casting: ${movie.cast.length} acteurs`);
-});
-```
-
-### cURL avec authentification
-
-```bash
-# Définir la clé API
-export API_KEY="netfly$404#581919"
-
-# Recherche
-curl -H "X-API-Key: $API_KEY" \
-  "https://your-app.onrender.com/search?q=Deadpool&limit=3"
-
-# Extraction complète
-curl -H "X-API-Key: $API_KEY" \
-  "https://your-app.onrender.com/extract?q=Dune%202&full=true"
-
-# Par URL directe
-curl -H "X-API-Key: $API_KEY" \
-  "https://your-app.onrender.com/movie?url=https://french-stream.one/15123505-zootopie-2.html"
 ```
 
 ---
 
-## 🔧 Configuration locale
-
-### Installation
+## 🔧 Installation Locale
 
 ```bash
-# Cloner le dépôt
+# Cloner
 git clone https://github.com/VOTRE_USERNAME/french-stream-api.git
 cd french-stream-api
 
-# Installer les dépendances
+# Créer la structure
+mkdir modules
+touch modules/__init__.py
+
+# Installer
 pip install -r requirements.txt
 
-# La clé API est déjà configurée dans app.py (netfly$404#581919)
-# Pas besoin de fichier .env pour tester localement
-
-# Lancer l'API
+# Lancer
 python app.py
 ```
 
-L'API sera disponible sur `http://localhost:5000`
-
-**Test local :**
-```bash
-curl -H "X-API-Key: netfly$404#581919" "http://localhost:5000/search?q=Dune"
-```
+L'API sera sur `http://localhost:5000`
 
 ---
 
-## 🛡️ Gestion des erreurs
+## 🚀 Déploiement Render
+
+1. Push sur GitHub
+2. Connecter à Render
+3. Render détecte `render.yaml`
+4. Déploiement automatique !
+
+---
+
+## 📝 Notes
+
+- **Données en temps réel** : Tout est extrait à la volée
+- **Plan gratuit Render** : Mise en veille après 15 min d'inactivité
+- **Timeout** : Requêtes complexes jusqu'à 30 secondes
+- **Séries** : `max_seasons` recommandé ≤ 5 pour éviter les timeouts
+
+---
+
+## 🛡️ Gestion des Erreurs
 
 ### 401 - Non autorisé
 ```json
 {
-  "error": "API key manquante",
-  "message": "Fournissez votre clé API via le header 'X-API-Key'"
+  "error": "API key manquante"
 }
 ```
 
-### 403 - Interdit
+### 429 - Rate limit
 ```json
 {
-  "error": "API key invalide",
-  "message": "La clé API fournie est incorrecte"
-}
-```
-
-### 429 - Trop de requêtes
-```json
-{
-  "error": "Rate limit dépassé",
-  "message": "Trop de requêtes. Veuillez réessayer plus tard."
+  "error": "Rate limit dépassé"
 }
 ```
 
@@ -421,155 +443,8 @@ curl -H "X-API-Key: netfly$404#581919" "http://localhost:5000/search?q=Dune"
 }
 ```
 
-### 500 - Erreur serveur
-```json
-{
-  "error": "Erreur interne du serveur"
-}
-```
-
----
-
-## ⚡ Optimisations et bonnes pratiques
-
-### 1. Caching côté client
-```python
-import requests
-from functools import lru_cache
-import hashlib
-
-@lru_cache(maxsize=100)
-def get_movie_cached(query):
-    response = requests.get(
-        f"{BASE_URL}/extract",
-        headers={"X-API-Key": API_KEY},
-        params={"q": query, "full": "true"}
-    )
-    return response.json()
-```
-
-### 2. Gestion des erreurs
-```python
-def safe_api_call(endpoint, params):
-    try:
-        response = requests.get(
-            f"{BASE_URL}/{endpoint}",
-            headers={"X-API-Key": API_KEY},
-            params=params,
-            timeout=30
-        )
-        response.raise_for_status()
-        return response.json()
-    except requests.exceptions.HTTPError as e:
-        if e.response.status_code == 429:
-            print("Rate limit atteint, attente...")
-            time.sleep(60)
-            return safe_api_call(endpoint, params)
-        raise
-```
-
-### 3. Batch requests
-```python
-import asyncio
-import aiohttp
-
-async def fetch_multiple_movies(queries):
-    async with aiohttp.ClientSession() as session:
-        tasks = []
-        for query in queries:
-            task = fetch_movie(session, query)
-            tasks.append(task)
-        return await asyncio.gather(*tasks)
-
-async def fetch_movie(session, query):
-    async with session.get(
-        f"{BASE_URL}/extract",
-        headers={"X-API-Key": API_KEY},
-        params={"q": query, "full": "true"}
-    ) as response:
-        return await response.json()
-
-# Usage
-movies = asyncio.run(fetch_multiple_movies(["Dune", "Avatar", "Deadpool"]))
-```
-
----
-
-## 📊 Monitoring
-
-Pour surveiller votre API sur Render:
-
-1. **Logs en temps réel**: Dashboard Render → Logs
-2. **Métriques**: Dashboard Render → Metrics
-3. **Alertes**: Configurez des alertes pour les erreurs 5xx
-
----
-
-## 🔒 Sécurité
-
-### Protéger votre clé API
-
-**❌ Ne JAMAIS:**
-- Commiter la clé API dans Git
-- Partager votre clé publiquement
-- L'utiliser dans du code front-end visible
-
-**✅ TOUJOURS:**
-- Utiliser les variables d'environnement
-- Régénérer la clé si compromise
-- Utiliser HTTPS uniquement
-- Stocker la clé de manière sécurisée
-
-### Régénérer une clé compromise
-
-1. Sur Render: Environment → API_KEY → Regenerate
-2. Mettez à jour tous vos clients avec la nouvelle clé
-3. L'ancienne clé sera immédiatement invalide
-
----
-
-## 📝 Notes importantes
-
-- **Plan gratuit Render**: L'API s'endort après 15 min d'inactivité (1er appel lent)
-- **Rate limiting**: Respectez les limites pour éviter les blocages
-- **Timeout**: Les requêtes complexes peuvent prendre jusqu'à 30 secondes
-- **Données en temps réel**: Toutes les infos sont extraites à la volée
-
----
-
-## 🛠️ Technologies
-
-- **Flask 3.0** - Framework web Python
-- **Flask-Limiter** - Rate limiting
-- **Flask-CORS** - Gestion CORS
-- **BeautifulSoup4** - Parsing HTML
-- **Requests** - Client HTTP
-- **Gunicorn** - Serveur WSGI production
-- **Render** - Hébergement cloud
-
 ---
 
 ## 📄 Licence
 
-Ce projet est à but éducatif uniquement. Utilisez-le de manière responsable et respectez les conditions d'utilisation des sites web scrapés.
-
----
-
-## 🆘 Support
-
-En cas de problème:
-
-1. Vérifiez que votre clé API est correcte
-2. Consultez les logs sur Render
-3. Vérifiez que vous ne dépassez pas les limites de taux
-4. Assurez-vous que l'URL est valide
-
----
-
-## 🚀 Mises à jour futures
-
-- [ ] Cache Redis pour améliorer les performances
-- [ ] Webhooks pour notifications
-- [ ] API key avec différents niveaux d'accès
-- [ ] Statistiques d'utilisation
-- [ ] Support de séries TV
+À but éducatif uniquement. Utilisez de manière responsable.
