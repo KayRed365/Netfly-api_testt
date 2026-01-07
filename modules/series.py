@@ -59,7 +59,7 @@ def quick_search_series(query, limit=10):
         return {"error": str(e)}
 
 def extract_top_series(page_num=1):
-    """Extrait les top séries du moment"""
+    """Extrait les top séries du moment - EXACTEMENT comme le script"""
     url = SERIES_URL if page_num == 1 else f"{SERIES_URL}page/{page_num}/"
     
     try:
@@ -71,31 +71,45 @@ def extract_top_series(page_num=1):
         for short_div in soup.select("div.short"):
             serie = {}
             
-            # ID
+            # ===== ID SÉRIE =====
             info_btn = short_div.select_one("span.info-button")
             if info_btn:
                 onclick = info_btn.get('onclick', '')
                 match = re.search(r"openModal\('(\d+)'\)", onclick)
                 if match:
-                    serie['id'] = match.group(1)
+                    serie_id = match.group(1)
+                    serie['id'] = serie_id
+                    
+                    # ===== TRAILER =====
+                    trailer_span = soup.find('span', id=f'trailer-{serie_id}')
+                    if trailer_span:
+                        trailer_id = trailer_span.get_text(strip=True)
+                        if trailer_id:
+                            serie['trailer'] = f"https://www.youtube.com/watch?v={trailer_id}"
+                    
+                    # ===== DESCRIPTION =====
+                    desc_span = soup.find('span', id=f'desc-{serie_id}')
+                    if desc_span:
+                        serie['description'] = desc_span.get_text(strip=True)
             
-            # URL et titre
+            # ===== URL et ALT =====
             link_tag = short_div.select_one("a.short-poster")
             if link_tag:
                 href = link_tag.get('href', '')
                 serie['url'] = BASE_URL + href if href.startswith('/') else href
+                serie['alt'] = link_tag.get('alt', '')
             
-            # Cover
+            # ===== COVER =====
             img_tag = short_div.select_one("img")
             if img_tag:
                 serie['cover'] = img_tag.get('src', '')
             
-            # Version
+            # ===== VERSION =====
             version_span = short_div.select_one("span.film-version a")
             if version_span:
                 serie['version'] = version_span.get_text(strip=True)
             
-            # Épisodes
+            # ===== ÉPISODES =====
             eps_span = short_div.select_one("span.mli-eps")
             if eps_span:
                 eps_text = eps_span.get_text(strip=True)
@@ -106,20 +120,47 @@ def extract_top_series(page_num=1):
                         'total': int(match.group(2))
                     }
             
-            # Titre
+            # ===== TITRE =====
             title_div = short_div.select_one("div.short-title")
             if title_div:
                 serie['title'] = title_div.get_text(strip=True)
+            
+            # ===== NOTE ET VOTES =====
+            vote_num_span = short_div.select_one(f"span[id='vote-num-id-{serie.get('id')}']")
+            if vote_num_span:
+                vote_text = vote_num_span.get_text(strip=True)
+                if vote_text.isdigit():
+                    serie['vote_count'] = int(vote_text)
+            
+            rating_span = short_div.select_one(f"span[id='ratig-layer-{serie.get('id')}']")
+            if rating_span:
+                like_span = rating_span.select_one("span.ratingplus")
+                if like_span:
+                    like_text = like_span.get_text(strip=True)
+                    match = re.search(r'\+(\d+)', like_text)
+                    if match and serie.get('vote_count'):
+                        likes = int(match.group(1))
+                        total_votes = serie['vote_count']
+                        if total_votes > 0:
+                            rating = (likes / total_votes) * 10
+                            serie['rating'] = round(rating, 1)
+                            serie['likes'] = likes
+            
+            # ===== SCORE AFFICHÉ =====
+            vote_circle = short_div.select_one("div.vote-circle span.vote-score")
+            if vote_circle:
+                serie['displayed_score'] = vote_circle.get_text(strip=True)
             
             if serie.get('title'):
                 series_list.append(serie)
         
         return series_list
+        
     except Exception as e:
         return {"error": str(e)}
 
 def extract_season_complete(season_url):
-    """Extraction COMPLÈTE d'une saison"""
+    """Extraction COMPLÈTE d'une saison - EXACTEMENT comme le script"""
     try:
         resp = requests.get(season_url, headers=HEADERS, timeout=20)
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -132,12 +173,15 @@ def extract_season_complete(season_url):
             "description": None,
             "cover": None,
             "trailer": None,
+            "rating": None,
+            "vote_count": None,
+            "likes": None,
             "details": {},
             "cast": [],
             "episodes": []
         }
         
-        # Titre
+        # ===== TITRE =====
         title_tag = soup.select_one("h1#s-title, h1")
         season_info["title"] = title_tag.get_text(strip=True) if title_tag else "Inconnu"
         
@@ -145,27 +189,66 @@ def extract_season_complete(season_url):
         if season_match:
             season_info["season_number"] = int(season_match.group(1))
         
-        # Serie data
+        # ===== SERIE DATA =====
         serie_data = soup.select_one("#serie-data") or soup.select_one("#film-data")
         
         if not serie_data:
             return {"error": "Données de la série introuvables"}
         
-        # Cover & trailer
+        # ===== COVER =====
         season_info["cover"] = serie_data.get('data-affiche')
+        if not season_info["cover"]:
+            og_img = soup.select_one("meta[property='og:image']")
+            season_info["cover"] = og_img.get('content') if og_img else None
+        
+        # ===== TRAILER =====
         if serie_data.get('data-trailer'):
             season_info["trailer"] = f"https://www.youtube.com/watch?v={serie_data.get('data-trailer')}"
         
-        # Description
+        # ===== ANNÉE =====
+        year_tag = soup.select_one("span.release_date, span.release")
+        if year_tag:
+            year_match = re.search(r'(\d{4})', year_tag.get_text())
+            season_info["year"] = year_match.group(1) if year_match else None
+        
+        # ===== DESCRIPTION =====
         desc_div = soup.select_one("div.fdesc, div#s-desc")
         season_info["description"] = desc_div.get_text(separator=' ', strip=True) if desc_div else None
         
-        # Genres
+        # ===== NOTES =====
+        votes_div = soup.select_one(".fr-votes")
+        if votes_div:
+            vote_text = votes_div.get_text(strip=True)
+            numbers = re.findall(r'\d+', vote_text)
+            if numbers:
+                season_info["vote_count"] = int(numbers[0])
+                if len(numbers) > 1:
+                    likes = int(numbers[1])
+                    total = int(numbers[0])
+                    if total > 0:
+                        rating = (likes / total) * 10
+                        season_info["rating"] = round(rating, 1)
+                        season_info["likes"] = likes
+        
+        # ===== GENRES =====
         genres = [g.get_text(strip=True) for g in soup.select("span.genres a")]
         if genres:
             season_info["details"]["genres"] = list(set(genres))
         
-        # Casting
+        # Autres détails
+        for selector, key in [
+            ("span.runtime", "duration"),
+            ("#film_quality", "quality"),
+            ("#film_lang", "language"),
+            ("span.certification", "certification")
+        ]:
+            elem = soup.select_one(selector)
+            if elem:
+                season_info["details"][key] = elem.get_text(strip=True)
+        
+        # ===== CASTING (AVEC IMAGES) =====
+        cast_list = []
+        
         for script in soup.find_all("script", string=True):
             if 'window.actorData' in script.string:
                 match = re.search(r'window\.actorData\s*=\s*\[(.*?)\];', script.string, re.DOTALL)
@@ -178,7 +261,7 @@ def extract_season_complete(season_url):
                                 name_role = parts[0]
                                 image = parts[1] if len(parts) > 1 else None
                                 
-                                if '(' in name_role:
+                                if '(' in name_role and ')' in name_role:
                                     name = name_role.split('(')[0].strip()
                                     role = name_role.split('(')[1].split(')')[0].strip()
                                 else:
@@ -186,20 +269,21 @@ def extract_season_complete(season_url):
                                     role = None
                                 
                                 if name:
-                                    actor = {"name": name}
+                                    actor = {"name": name, "image": image}
                                     if role:
                                         actor["character"] = role
-                                    if image:
-                                        actor["image"] = image
-                                    season_info["cast"].append(actor)
+                                    cast_list.append(actor)
                     except:
                         pass
         
-        # ÉPISODES
+        season_info["cast"] = cast_list
+        
+        # ===== ÉPISODES =====
         episodes_vf_div = soup.select_one("#episodes-vf-data")
         episodes_vostfr_div = soup.select_one("#episodes-vostfr-data")
         episodes_info_div = soup.select_one("#episodes-info-data")
         
+        # Info des épisodes (titres, synopsis, posters)
         episodes_info = {}
         if episodes_info_div:
             for ep_div in episodes_info_div.select("div[data-ep]"):
@@ -210,7 +294,9 @@ def extract_season_complete(season_url):
                     "poster": ep_div.get('data-poster')
                 }
         
+        # Collecter tous les numéros d'épisodes
         episode_numbers = set()
+        
         if episodes_vf_div:
             for ep_div in episodes_vf_div.select("div[data-ep]"):
                 ep_num = int(ep_div.get('data-ep'))
@@ -225,6 +311,7 @@ def extract_season_complete(season_url):
         
         episode_numbers = sorted(episode_numbers)
         
+        # Pour chaque épisode, extraire TOUS les liens
         for ep_num in episode_numbers:
             episode = {
                 "episode_number": ep_num,
@@ -236,11 +323,12 @@ def extract_season_complete(season_url):
                 "downloads": []
             }
             
-            # Streaming VF
+            # ===== STREAMING VF =====
             if episodes_vf_div:
                 ep_vf = episodes_vf_div.select_one(f"div[data-ep='{ep_num}']")
                 if ep_vf:
-                    for player in ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']:
+                    players = ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']
+                    for player in players:
                         link = ep_vf.get(f'data-{player}')
                         if link and link.strip():
                             episode["streaming_vf"].append({
@@ -248,11 +336,12 @@ def extract_season_complete(season_url):
                                 "player": player.upper()
                             })
             
-            # Streaming VOSTFR
+            # ===== STREAMING VOSTFR =====
             if episodes_vostfr_div:
                 ep_vostfr = episodes_vostfr_div.select_one(f"div[data-ep='{ep_num}']")
                 if ep_vostfr:
-                    for player in ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']:
+                    players = ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']
+                    for player in players:
                         link = ep_vostfr.get(f'data-{player}')
                         if link and link.strip():
                             episode["streaming_vostfr"].append({
@@ -260,11 +349,26 @@ def extract_season_complete(season_url):
                                 "player": player.upper()
                             })
             
+            # ===== DOWNLOADS (conversion VIDZY) =====
+            for version_div, quality in [(episodes_vf_div, 'VF'), (episodes_vostfr_div, 'VOSTFR')]:
+                if version_div:
+                    ep_div = version_div.select_one(f"div[data-ep='{ep_num}']")
+                    if ep_div:
+                        vidzy_url = ep_div.get('data-vidzy')
+                        if vidzy_url and '/embed-' in vidzy_url:
+                            dl_url = vidzy_url.replace('/embed-', '/d/').replace('.html', '_n.html')
+                            episode["downloads"].append({
+                                "url": dl_url,
+                                "quality": quality,
+                                "type": "direct"
+                            })
+            
             season_info["episodes"].append(episode)
         
         season_info["episode_count"] = len(season_info["episodes"])
         
         return season_info
+        
     except Exception as e:
         return {"error": str(e)}
 
