@@ -53,7 +53,7 @@ def quick_search_movies(query, limit=10):
         return {"error": str(e)}
 
 def extract_top_movies(page_num=1):
-    """Extrait les top films du moment"""
+    """Extrait les top films du moment - EXACTEMENT comme le script"""
     url = FILMS_URL if page_num == 1 else f"{FILMS_URL}page/{page_num}/"
     
     try:
@@ -65,46 +65,64 @@ def extract_top_movies(page_num=1):
         for short_div in soup.select("div.short"):
             film = {}
             
-            # ID film
+            # ===== ID FILM =====
             info_btn = short_div.select_one("span.info-button")
             if info_btn:
                 onclick = info_btn.get('onclick', '')
                 match = re.search(r"openModal\('(\d+)'\)", onclick)
                 if match:
-                    film['id'] = match.group(1)
+                    film_id = match.group(1)
+                    film['id'] = film_id
+                    
+                    # ===== TRAILER =====
+                    trailer_span = soup.find('span', id=f'trailer-{film_id}')
+                    if trailer_span:
+                        trailer_id = trailer_span.get_text(strip=True)
+                        if trailer_id:
+                            film['trailer'] = f"https://www.youtube.com/watch?v={trailer_id}"
+                    
+                    # ===== DESCRIPTION =====
+                    desc_span = soup.find('span', id=f'desc-{film_id}')
+                    if desc_span:
+                        film['description'] = desc_span.get_text(strip=True)
             
-            # URL et titre
+            # ===== URL et ALT =====
             link_tag = short_div.select_one("a.short-poster")
             if link_tag:
                 href = link_tag.get('href', '')
                 film['url'] = BASE_URL + href if href.startswith('/') else href
+                film['alt'] = link_tag.get('alt', '')
             
-            # Cover
+            # ===== COVER =====
             img_tag = short_div.select_one("img")
             if img_tag:
                 film['cover'] = img_tag.get('src', '')
             
-            # Qualité et version
+            # ===== QUALITÉ =====
             quality_span = short_div.select_one("span.film-quality a")
             if quality_span:
                 film['quality'] = quality_span.get_text(strip=True)
             
+            # ===== VERSION =====
             version_span = short_div.select_one("span.film-version a")
             if version_span:
                 film['version'] = version_span.get_text(strip=True)
             
-            # Titre
+            # ===== TITRE =====
             title_div = short_div.select_one("div.short-title")
             if title_div:
                 film['title'] = title_div.get_text(strip=True)
             
-            # Note
+            # ===== NOTE ET VOTES (EXACTEMENT COMME LE SCRIPT) =====
+            
+            # Chercher le vote-num-id caché
             vote_num_span = short_div.select_one(f"span[id='vote-num-id-{film.get('id')}']")
             if vote_num_span:
                 vote_text = vote_num_span.get_text(strip=True)
                 if vote_text.isdigit():
                     film['vote_count'] = int(vote_text)
             
+            # Chercher le rating dans ratig-layer (likes)
             rating_span = short_div.select_one(f"span[id='ratig-layer-{film.get('id')}']")
             if rating_span:
                 like_span = rating_span.select_one("span.ratingplus")
@@ -117,16 +135,23 @@ def extract_top_movies(page_num=1):
                         if total_votes > 0:
                             rating = (likes / total_votes) * 10
                             film['rating'] = round(rating, 1)
+                            film['likes'] = likes
+            
+            # ===== SCORE AFFICHÉ =====
+            vote_circle = short_div.select_one("div.vote-circle span.vote-score")
+            if vote_circle:
+                film['displayed_score'] = vote_circle.get_text(strip=True)
             
             if film.get('title'):
                 films_list.append(film)
         
         return films_list
+        
     except Exception as e:
         return {"error": str(e)}
 
 def extract_movie_complete(movie_url):
-    """Extraction COMPLÈTE d'un film"""
+    """Extraction COMPLÈTE d'un film - EXACTEMENT comme le script"""
     try:
         resp = requests.get(movie_url, headers=HEADERS, timeout=20)
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -140,6 +165,7 @@ def extract_movie_complete(movie_url):
             "trailer": None,
             "rating": None,
             "vote_count": None,
+            "likes": None,
             "details": {},
             "cast": [],
             "streaming": [],
@@ -147,38 +173,139 @@ def extract_movie_complete(movie_url):
             "comments": []
         }
         
-        # Titre
+        # ===== TITRE =====
         title_tag = soup.select_one("h1#s-title, h1")
         movie_info["title"] = title_tag.get_text(strip=True) if title_tag else "Inconnu"
         
+        # ===== FILM DATA =====
         film_data = soup.select_one("#film-data")
         
         if not film_data:
             return {"error": "Données du film introuvables"}
         
-        # Cover
+        # ===== COVER =====
         movie_info["cover"] = film_data.get('data-affiche')
+        if not movie_info["cover"]:
+            og_img = soup.select_one("meta[property='og:image']")
+            movie_info["cover"] = og_img.get('content') if og_img else None
         
-        # Trailer
+        # ===== TRAILER =====
         if film_data.get('data-trailer'):
             movie_info["trailer"] = f"https://www.youtube.com/watch?v={film_data.get('data-trailer')}"
         
-        # Année
+        # ===== ANNÉE =====
         year_tag = soup.select_one("span.release_date, span.release")
         if year_tag:
             year_match = re.search(r'(\d{4})', year_tag.get_text())
             movie_info["year"] = year_match.group(1) if year_match else None
         
-        # Description
+        # ===== DESCRIPTION =====
         desc_div = soup.select_one("div.fdesc, div#s-desc")
         movie_info["description"] = desc_div.get_text(separator=' ', strip=True) if desc_div else None
+        
+        # ===== NOTES / RATING (EXACTEMENT COMME LE SCRIPT) =====
+        votes_div = soup.select_one(".fr-votes")
+        if votes_div:
+            vote_text = votes_div.get_text(strip=True)
+            numbers = re.findall(r'\d+', vote_text)
+            if numbers:
+                movie_info["vote_count"] = int(numbers[0])
+                if len(numbers) > 1:
+                    likes = int(numbers[1])
+                    total = int(numbers[0])
+                    if total > 0:
+                        rating = (likes / total) * 10
+                        movie_info["rating"] = round(rating, 1)
+                        movie_info["likes"] = likes
+        
+        # ===== DÉTAILS =====
         
         # Genres
         genres = [g.get_text(strip=True) for g in soup.select("span.genres a")]
         if genres:
             movie_info["details"]["genres"] = list(set(genres))
         
-        # Streaming
+        # Autres détails
+        for selector, key in [
+            ("span.runtime", "duration"),
+            ("#film_quality", "quality"),
+            ("#film_lang", "language"),
+            ("span.certification", "certification")
+        ]:
+            elem = soup.select_one(selector)
+            if elem:
+                movie_info["details"][key] = elem.get_text(strip=True)
+        
+        # Réalisateur, budget, etc.
+        for li in soup.select(".flist-col li"):
+            text = li.get_text()
+            for label, key in [
+                ("Réalisateur:", "director"),
+                ("Date de sortie:", "release_date"),
+                ("Budget", "budget"),
+                ("Langue d'origine:", "original_language")
+            ]:
+                if label in text:
+                    movie_info["details"][key] = text.split(label)[1].strip()
+        
+        # ===== CASTING (AVEC IMAGES) =====
+        cast_list = []
+        
+        # Méthode 1: data-actors
+        if film_data.get('data-actors'):
+            actors_data = film_data.get('data-actors', '')
+            for entry in actors_data.split('", "'):
+                entry = entry.strip('"')
+                if entry and ' - ' in entry:
+                    parts = entry.split(' - ')
+                    name_role = parts[0]
+                    image = parts[1] if len(parts) > 1 else None
+                    
+                    if '(' in name_role and ')' in name_role:
+                        name = name_role.split('(')[0].strip()
+                        role = name_role.split('(')[1].split(')')[0].strip()
+                    else:
+                        name = name_role.strip()
+                        role = None
+                    
+                    if name:
+                        actor = {"name": name, "image": image}
+                        if role:
+                            actor["character"] = role
+                        cast_list.append(actor)
+        
+        # Méthode 2: window.actorData (fallback)
+        if not cast_list:
+            for script in soup.find_all("script", string=True):
+                if 'window.actorData' in script.string:
+                    match = re.search(r'window\.actorData\s*=\s*\[(.*?)\];', script.string, re.DOTALL)
+                    if match:
+                        try:
+                            entries = re.findall(r'["\']([^"\']+(?:\\.[^"\']*)*)["\']', match.group(1))
+                            for entry in entries:
+                                if ' - ' in entry:
+                                    parts = entry.split(' - ')
+                                    name_role = parts[0]
+                                    image = parts[1] if len(parts) > 1 else None
+                                    
+                                    if '(' in name_role and ')' in name_role:
+                                        name = name_role.split('(')[0].strip()
+                                        role = name_role.split('(')[1].split(')')[0].strip()
+                                    else:
+                                        name = name_role.strip()
+                                        role = None
+                                    
+                                    if name:
+                                        actor = {"name": name, "image": image}
+                                        if role:
+                                            actor["character"] = role
+                                        cast_list.append(actor)
+                        except:
+                            pass
+        
+        movie_info["cast"] = cast_list
+        
+        # ===== STREAMING =====
         players = ['premium', 'vidzy', 'uqload', 'dood', 'voe', 'filmoon', 'netu']
         versions = [('', 'VF'), ('vostfr', 'VOSTFR'), ('vff', 'VFF'), ('vfq', 'VFQ')]
         
@@ -193,48 +320,47 @@ def extract_movie_complete(movie_url):
                         "version": version_name
                     })
         
-        # Downloads
+        # ===== TÉLÉCHARGEMENTS =====
+        
+        # Méthode 1: Conversion VIDZY
         for quality, attr in [('moyenne', 'data-vidzy'), ('basse', 'data-vidzyvostfr')]:
             vidzy_url = film_data.get(attr)
             if vidzy_url and '/embed-' in vidzy_url:
                 dl_url = vidzy_url.replace('/embed-', '/d/').replace('.html', '_n.html')
                 movie_info["downloads"].append({
                     "url": dl_url,
-                    "quality": quality
+                    "quality": quality,
+                    "type": "direct"
                 })
         
-        # Casting
-        if film_data.get('data-actors'):
-            actors_data = film_data.get('data-actors', '')
-            for entry in actors_data.split('", "'):
-                entry = entry.strip('"')
-                if entry and ' - ' in entry:
-                    parts = entry.split(' - ')
-                    name_role = parts[0]
-                    image = parts[1] if len(parts) > 1 else None
-                    
-                    if '(' in name_role:
-                        name = name_role.split('(')[0].strip()
-                        role = name_role.split('(')[1].split(')')[0].strip()
-                    else:
-                        name = name_role.strip()
-                        role = None
-                    
-                    if name:
-                        actor = {"name": name}
-                        if role:
-                            actor["character"] = role
-                        if image:
-                            actor["image"] = image
-                        movie_info["cast"].append(actor)
+        # Méthode 2: Options de téléchargement
+        for option in soup.select("#downloadOptions .option"):
+            text = option.get_text(strip=True)
+            onclick = option.get('onclick', '')
+            
+            version = "FRENCH" if "FRENCH" in text or "VF" in text else "VOSTFR" if "VOSTFR" in text else "UNKNOWN"
+            
+            match = re.search(r"downloadFile\(['\"]([^'\"]+)['\"]\)", onclick)
+            if match:
+                movie_info["downloads"].append({
+                    "version": version,
+                    "quality": match.group(1),
+                    "text": text,
+                    "type": "option"
+                })
         
-        # Commentaires
+        # ===== COMMENTAIRES =====
         for comment_div in soup.select("div.comm-item"):
             text_div = comment_div.select_one(".comm-two")
             author_tag = comment_div.select_one(".comm-author, a[href*='/user/']")
             
             if text_div:
                 text = text_div.get_text(strip=True)
+                # Nettoyer le texte
+                inner_div = text_div.select_one("div[id^='comm-id-']")
+                if inner_div:
+                    text = inner_div.get_text(strip=True)
+                
                 if len(text) > 10:
                     movie_info["comments"].append({
                         "text": text,
@@ -242,5 +368,6 @@ def extract_movie_complete(movie_url):
                     })
         
         return movie_info
+        
     except Exception as e:
         return {"error": str(e)}
