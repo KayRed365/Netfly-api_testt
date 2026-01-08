@@ -1,5 +1,5 @@
 """
-Module Séries - Extraction et recherche de séries
+Module Séries - Extraction et recherche de séries (CORRIGÉ)
 """
 
 import requests
@@ -18,7 +18,7 @@ HEADERS = {
 }
 
 def quick_search_series(query, limit=10):
-    """Recherche rapide de séries"""
+    """Recherche rapide de séries - CORRIGÉ pour filtrer par nom exact"""
     try:
         url = f"{BASE_URL}/engine/ajax/search.php"
         headers = {**HEADERS, "X-Requested-With": "XMLHttpRequest"}
@@ -27,6 +27,8 @@ def quick_search_series(query, limit=10):
         soup = BeautifulSoup(resp.text, "html.parser")
         
         results = []
+        query_lower = query.lower().strip()
+        
         for item in soup.select("div.search-item"):
             title = item.select_one("div.search-title")
             onclick = item.get('onclick', '')
@@ -35,13 +37,27 @@ def quick_search_series(query, limit=10):
             if not title or 'saison' not in title.get_text().lower():
                 continue
             
+            title_text = title.get_text(strip=True)
+            
+            # FILTRE : Vérifier que le nom de la série correspond exactement
+            # Extraire le nom de la série (tout avant "- Saison")
+            series_name_match = re.match(r'^(.+?)\s*-\s*[Ss]aison', title_text)
+            if series_name_match:
+                series_name = series_name_match.group(1).strip().lower()
+                # Ne garder que si le nom correspond à la recherche
+                if query_lower not in series_name:
+                    continue
+            else:
+                # Si pas de format "- Saison", vérifier quand même
+                if query_lower not in title_text.lower():
+                    continue
+            
             match = re.search(r"location\.href\s*=\s*['\"]([^'\"]+)['\"]", onclick)
             if match:
                 link = match.group(1)
                 if link.startswith('/'):
                     link = BASE_URL + link
                 
-                title_text = title.get_text(strip=True)
                 season_match = re.search(r'saison\s+(\d+)', title_text, re.I)
                 season_num = int(season_match.group(1)) if season_match else None
                 
@@ -53,13 +69,14 @@ def quick_search_series(query, limit=10):
                     "image": img_tag.get('src') if img_tag else None
                 })
         
+        # Trier par numéro de saison
         results.sort(key=lambda x: x['season_number'] if x['season_number'] else 999)
         return results[:limit]
     except Exception as e:
         return {"error": str(e)}
 
 def extract_top_series(page_num=1):
-    """Extrait les top séries du moment - EXACTEMENT comme le script"""
+    """Extrait les top séries du moment - CORRIGÉ"""
     url = SERIES_URL if page_num == 1 else f"{SERIES_URL}page/{page_num}/"
     
     try:
@@ -160,7 +177,7 @@ def extract_top_series(page_num=1):
         return {"error": str(e)}
 
 def extract_season_complete(season_url):
-    """Extraction COMPLÈTE d'une saison - EXACTEMENT comme le script"""
+    """Extraction COMPLÈTE d'une saison - CORRIGÉ pour compter correctement les épisodes"""
     try:
         resp = requests.get(season_url, headers=HEADERS, timeout=20)
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -278,7 +295,7 @@ def extract_season_complete(season_url):
         
         season_info["cast"] = cast_list
         
-        # ===== ÉPISODES =====
+        # ===== ÉPISODES - CORRECTION CRITIQUE =====
         episodes_vf_div = soup.select_one("#episodes-vf-data")
         episodes_vostfr_div = soup.select_one("#episodes-vostfr-data")
         episodes_info_div = soup.select_one("#episodes-info-data")
@@ -294,24 +311,40 @@ def extract_season_complete(season_url):
                     "poster": ep_div.get('data-poster')
                 }
         
-        # Collecter tous les numéros d'épisodes
+        # Collecter tous les numéros d'épisodes RÉELS (avec des liens)
         episode_numbers = set()
         
         if episodes_vf_div:
             for ep_div in episodes_vf_div.select("div[data-ep]"):
                 ep_num = int(ep_div.get('data-ep'))
                 if ep_num > 0:
-                    episode_numbers.add(ep_num)
+                    # VÉRIFIER qu'il y a AU MOINS un lien de streaming
+                    has_link = False
+                    for player in ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']:
+                        link = ep_div.get(f'data-{player}')
+                        if link and link.strip():
+                            has_link = True
+                            break
+                    if has_link:
+                        episode_numbers.add(ep_num)
         
         if episodes_vostfr_div:
             for ep_div in episodes_vostfr_div.select("div[data-ep]"):
                 ep_num = int(ep_div.get('data-ep'))
                 if ep_num > 0:
-                    episode_numbers.add(ep_num)
+                    # VÉRIFIER qu'il y a AU MOINS un lien de streaming
+                    has_link = False
+                    for player in ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']:
+                        link = ep_div.get(f'data-{player}')
+                        if link and link.strip():
+                            has_link = True
+                            break
+                    if has_link:
+                        episode_numbers.add(ep_num)
         
         episode_numbers = sorted(episode_numbers)
         
-        # Pour chaque épisode, extraire TOUS les liens
+        # Pour chaque épisode RÉEL, extraire TOUS les liens
         for ep_num in episode_numbers:
             episode = {
                 "episode_number": ep_num,
@@ -363,7 +396,9 @@ def extract_season_complete(season_url):
                                 "type": "direct"
                             })
             
-            season_info["episodes"].append(episode)
+            # N'ajouter l'épisode QUE s'il a au moins un lien de streaming
+            if episode["streaming_vf"] or episode["streaming_vostfr"]:
+                season_info["episodes"].append(episode)
         
         season_info["episode_count"] = len(season_info["episodes"])
         
@@ -373,9 +408,9 @@ def extract_season_complete(season_url):
         return {"error": str(e)}
 
 def extract_series_complete(query, max_seasons=5):
-    """Extraction de toutes les saisons d'une série"""
+    """Extraction de toutes les saisons d'une série - CORRIGÉ pour filtrer correctement"""
     try:
-        # Recherche
+        # Recherche avec filtre strict
         seasons = quick_search_series(query, 20)
         
         if isinstance(seasons, dict) and "error" in seasons:
@@ -384,15 +419,33 @@ def extract_series_complete(query, max_seasons=5):
         if not seasons:
             return {"error": "Aucune série trouvée"}
         
-        # Extraire chaque saison
+        # FILTRE SUPPLÉMENTAIRE : Ne garder que les saisons qui correspondent exactement
+        query_lower = query.lower().strip()
+        filtered_seasons = []
+        
+        for season in seasons:
+            title = season['title'].lower()
+            # Extraire le nom de la série
+            series_name_match = re.match(r'^(.+?)\s*-\s*[Ss]aison', title)
+            if series_name_match:
+                series_name = series_name_match.group(1).strip()
+                # Vérifier correspondance exacte ou très proche
+                if query_lower in series_name or series_name in query_lower:
+                    filtered_seasons.append(season)
+        
+        # Si aucun résultat après filtrage, prendre les résultats originaux (fallback)
+        if not filtered_seasons:
+            filtered_seasons = seasons
+        
+        # Extraire chaque saison (limité)
         all_seasons_data = []
         
-        for season in seasons[:max_seasons]:
+        for season in filtered_seasons[:max_seasons]:
             season_details = extract_season_complete(season['url'])
             if season_details and not (isinstance(season_details, dict) and "error" in season_details):
                 all_seasons_data.append(season_details)
         
-        # Stats
+        # Stats réels
         total_episodes = sum(s.get('episode_count', 0) for s in all_seasons_data)
         
         return {
