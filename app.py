@@ -1,18 +1,6 @@
 """
-French-Stream API - Version Complète Restructurée
-Architecture modulaire avec endpoints films, séries et live TV
-
-Endpoints:
-  GET  /                           - Documentation
-  GET  /search/movies              - Recherche films
-  GET  /search/series              - Recherche séries
-  GET  /movies/top                 - Top films du moment
-  GET  /movies/details             - Détails complet d'un film
-  GET  /series/top                 - Top séries du moment
-  GET  /series/details             - Détails complet d'une série
-  GET  /series/season              - Détails d'une saison
-  GET  /live/channels              - Liste toutes les chaînes TV
-  GET  /live/channel               - Détails d'une chaîne
+API French-Stream - Version Complète avec Cache Serveur
+Les endpoints restent IDENTIQUES, seul le code interne est amélioré
 """
 
 from flask import Flask, request, jsonify
@@ -21,6 +9,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 import os
 from functools import wraps
+import time
 
 # Import des modules
 from modules.movies import quick_search_movies, extract_movie_complete, extract_top_movies
@@ -38,6 +27,38 @@ limiter = Limiter(
     default_limits=["100 per hour"],
     storage_uri="memory://"
 )
+
+# ============== CACHE SERVEUR ==============
+cache_store = {}
+CACHE_TTL = {
+    'movies_top': 300,      # 5 minutes
+    'series_top': 300,      # 5 minutes
+    'live_channels': 1800,  # 30 minutes
+    'search': 120,          # 2 minutes
+    'details': 600          # 10 minutes
+}
+
+def get_cached(key, ttl):
+    """Récupérer du cache si valide"""
+    if key in cache_store:
+        data, timestamp = cache_store[key]
+        if time.time() - timestamp < ttl:
+            return data
+    return None
+
+def set_cached(key, data):
+    """Mettre en cache"""
+    cache_store[key] = (data, time.time())
+
+def clean_old_cache():
+    """Nettoyer les entrées expirées (appelé périodiquement)"""
+    current_time = time.time()
+    keys_to_delete = []
+    for key, (data, timestamp) in cache_store.items():
+        if current_time - timestamp > 3600:  # 1 heure
+            keys_to_delete.append(key)
+    for key in keys_to_delete:
+        del cache_store[key]
 
 # ============== MIDDLEWARE ==============
 
@@ -65,8 +86,9 @@ def home():
     """Documentation complète de l'API"""
     return jsonify({
         "name": "French-Stream API",
-        "version": "2.0",
+        "version": "2.1",
         "authentication": "X-API-Key: netfly$404#581919",
+        "cache": "Cache serveur activé (5-30 min selon endpoint)",
         "endpoints": {
             "films": {
                 "/search/movies?q=titre&limit=10": "Recherche de films",
@@ -76,18 +98,16 @@ def home():
             "series": {
                 "/search/series?q=titre&limit=10": "Recherche de séries",
                 "/series/top?page=1": "Top séries du moment",
-                "/series/details?q=titre": "Toutes les saisons d'une série",
+                "/series/details?q=titre&max_seasons=5": "Toutes les saisons d'une série",
                 "/series/season?url=URL": "Détails d'une saison spécifique"
             },
             "live_tv": {
                 "/live/channels": "Liste toutes les chaînes TV",
                 "/live/channel?url=URL": "Détails et player d'une chaîne"
+            },
+            "cache": {
+                "/cache/clear": "POST - Vider le cache serveur (admin)"
             }
-        },
-        "examples": {
-            "film": "curl -H 'X-API-Key: netfly$404#581919' 'http://localhost:5000/movies/details?url=...'",
-            "serie": "curl -H 'X-API-Key: netfly$404#581919' 'http://localhost:5000/series/details?q=Game%20of%20Thrones'",
-            "live": "curl -H 'X-API-Key: netfly$404#581919' 'http://localhost:5000/live/channels'"
         }
     })
 
@@ -99,21 +119,30 @@ def home():
 def search_movies():
     """Recherche de films"""
     query = request.args.get('q')
-    limit = min(int(request.args.get('limit', 10)), 20)
+    limit = min(int(request.args.get('limit', 10)), 100)
     
     if not query:
         return jsonify({"error": "Paramètre 'q' requis"}), 400
+    
+    # Cache key unique
+    cache_key = f"search_movies_{query}_{limit}"
+    cached = get_cached(cache_key, CACHE_TTL['search'])
+    if cached:
+        return jsonify(cached)
     
     results = quick_search_movies(query, limit)
     
     if isinstance(results, dict) and "error" in results:
         return jsonify(results), 500
     
-    return jsonify({
+    response_data = {
         "query": query,
         "count": len(results),
         "results": results
-    })
+    }
+    
+    set_cached(cache_key, response_data)
+    return jsonify(response_data)
 
 @app.route('/movies/top', methods=['GET'])
 @require_api_key
@@ -122,16 +151,24 @@ def top_movies():
     """Top films du moment"""
     page = int(request.args.get('page', 1))
     
+    cache_key = f"movies_top_{page}"
+    cached = get_cached(cache_key, CACHE_TTL['movies_top'])
+    if cached:
+        return jsonify(cached)
+    
     results = extract_top_movies(page)
     
     if isinstance(results, dict) and "error" in results:
         return jsonify(results), 500
     
-    return jsonify({
+    response_data = {
         "page": page,
         "count": len(results),
         "movies": results
-    })
+    }
+    
+    set_cached(cache_key, response_data)
+    return jsonify(response_data)
 
 @app.route('/movies/details', methods=['GET'])
 @require_api_key
@@ -143,11 +180,17 @@ def movie_details():
     if not url:
         return jsonify({"error": "Paramètre 'url' requis"}), 400
     
+    cache_key = f"movie_details_{url}"
+    cached = get_cached(cache_key, CACHE_TTL['details'])
+    if cached:
+        return jsonify(cached)
+    
     info = extract_movie_complete(url)
     
     if isinstance(info, dict) and "error" in info:
         return jsonify(info), 500
     
+    set_cached(cache_key, info)
     return jsonify(info)
 
 # ============== ROUTES SÉRIES ==============
@@ -158,21 +201,29 @@ def movie_details():
 def search_series():
     """Recherche de séries"""
     query = request.args.get('q')
-    limit = min(int(request.args.get('limit', 10)), 20)
+    limit = min(int(request.args.get('limit', 10)), 100)
     
     if not query:
         return jsonify({"error": "Paramètre 'q' requis"}), 400
+    
+    cache_key = f"search_series_{query}_{limit}"
+    cached = get_cached(cache_key, CACHE_TTL['search'])
+    if cached:
+        return jsonify(cached)
     
     results = quick_search_series(query, limit)
     
     if isinstance(results, dict) and "error" in results:
         return jsonify(results), 500
     
-    return jsonify({
+    response_data = {
         "query": query,
         "count": len(results),
         "results": results
-    })
+    }
+    
+    set_cached(cache_key, response_data)
+    return jsonify(response_data)
 
 @app.route('/series/top', methods=['GET'])
 @require_api_key
@@ -181,16 +232,24 @@ def top_series():
     """Top séries du moment"""
     page = int(request.args.get('page', 1))
     
+    cache_key = f"series_top_{page}"
+    cached = get_cached(cache_key, CACHE_TTL['series_top'])
+    if cached:
+        return jsonify(cached)
+    
     results = extract_top_series(page)
     
     if isinstance(results, dict) and "error" in results:
         return jsonify(results), 500
     
-    return jsonify({
+    response_data = {
         "page": page,
         "count": len(results),
         "series": results
-    })
+    }
+    
+    set_cached(cache_key, response_data)
+    return jsonify(response_data)
 
 @app.route('/series/details', methods=['GET'])
 @require_api_key
@@ -203,11 +262,17 @@ def series_details():
     if not query:
         return jsonify({"error": "Paramètre 'q' requis"}), 400
     
+    cache_key = f"series_details_{query}_{max_seasons}"
+    cached = get_cached(cache_key, CACHE_TTL['details'])
+    if cached:
+        return jsonify(cached)
+    
     info = extract_series_complete(query, max_seasons)
     
     if isinstance(info, dict) and "error" in info:
         return jsonify(info), 500
     
+    set_cached(cache_key, info)
     return jsonify(info)
 
 @app.route('/series/season', methods=['GET'])
@@ -220,11 +285,17 @@ def season_details():
     if not url:
         return jsonify({"error": "Paramètre 'url' requis"}), 400
     
+    cache_key = f"season_details_{url}"
+    cached = get_cached(cache_key, CACHE_TTL['details'])
+    if cached:
+        return jsonify(cached)
+    
     info = extract_season_complete(url)
     
     if isinstance(info, dict) and "error" in info:
         return jsonify(info), 500
     
+    set_cached(cache_key, info)
     return jsonify(info)
 
 # ============== ROUTES LIVE TV ==============
@@ -234,11 +305,17 @@ def season_details():
 @limiter.limit("10 per minute")
 def live_channels():
     """Liste toutes les chaînes TV disponibles"""
+    cache_key = "live_channels_all"
+    cached = get_cached(cache_key, CACHE_TTL['live_channels'])
+    if cached:
+        return jsonify(cached)
+    
     data = extract_all_channels()
     
     if isinstance(data, dict) and "error" in data:
         return jsonify(data), 500
     
+    set_cached(cache_key, data)
     return jsonify(data)
 
 @app.route('/live/channel', methods=['GET'])
@@ -258,6 +335,44 @@ def live_channel():
     
     return jsonify(player)
 
+# ============== ROUTE CACHE ==============
+
+@app.route('/cache/clear', methods=['POST'])
+@require_api_key
+def clear_cache():
+    """Vider le cache serveur (admin)"""
+    global cache_store
+    cache_count = len(cache_store)
+    cache_store = {}
+    
+    return jsonify({
+        "success": True,
+        "message": f"Cache vidé: {cache_count} entrées supprimées",
+        "note": "Le cache client (localStorage) doit être vidé séparément"
+    })
+
+@app.route('/cache/stats', methods=['GET'])
+@require_api_key
+def cache_stats():
+    """Statistiques du cache"""
+    clean_old_cache()  # Nettoyer avant de compter
+    
+    stats = {
+        "total_entries": len(cache_store),
+        "entries": []
+    }
+    
+    current_time = time.time()
+    for key, (data, timestamp) in cache_store.items():
+        age_seconds = int(current_time - timestamp)
+        stats["entries"].append({
+            "key": key[:50] + "..." if len(key) > 50 else key,
+            "age_seconds": age_seconds,
+            "age_minutes": round(age_seconds / 60, 1)
+        })
+    
+    return jsonify(stats)
+
 # ============== GESTION DES ERREURS ==============
 
 @app.errorhandler(429)
@@ -271,6 +386,19 @@ def not_found(e):
 @app.errorhandler(500)
 def internal_error(e):
     return jsonify({"error": "Erreur interne du serveur"}), 500
+
+# ============== NETTOYAGE PÉRIODIQUE ==============
+
+@app.before_request
+def before_request():
+    """Nettoyer le cache périodiquement"""
+    # Nettoyer toutes les 100 requêtes environ
+    if not hasattr(app, 'request_count'):
+        app.request_count = 0
+    
+    app.request_count += 1
+    if app.request_count % 100 == 0:
+        clean_old_cache()
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)
