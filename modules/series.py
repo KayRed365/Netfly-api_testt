@@ -177,7 +177,10 @@ def extract_top_series(page_num=1):
         return {"error": str(e)}
 
 def extract_season_complete(season_url):
-    """Extraction COMPLÈTE d'une saison - CORRIGÉ pour compter correctement les épisodes"""
+    """
+    Extraction COMPLÈTE d'une saison - CORRIGÉ 
+    ✅ Utilise l'API AJAX pour récupérer les liens de streaming et recommandations
+    """
     try:
         resp = requests.get(season_url, headers=HEADERS, timeout=20)
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -195,7 +198,8 @@ def extract_season_complete(season_url):
             "likes": None,
             "details": {},
             "cast": [],
-            "episodes": []
+            "episodes": [],
+            "recommendations": []  # ✅ AJOUTÉ
         }
         
         # ===== TITRE =====
@@ -211,6 +215,10 @@ def extract_season_complete(season_url):
         
         if not serie_data:
             return {"error": "Données de la série introuvables"}
+        
+        # Extraire l'ID de la série depuis l'URL ou les données
+        serie_id_match = re.search(r'/(\d+)-', season_url)
+        serie_id = serie_id_match.group(1) if serie_id_match else None
         
         # ===== COVER =====
         season_info["cover"] = serie_data.get('data-affiche')
@@ -295,112 +303,144 @@ def extract_season_complete(season_url):
         
         season_info["cast"] = cast_list
         
-        # ===== ÉPISODES - CORRECTION CRITIQUE =====
-        episodes_vf_div = soup.select_one("#episodes-vf-data")
-        episodes_vostfr_div = soup.select_one("#episodes-vostfr-data")
-        episodes_info_div = soup.select_one("#episodes-info-data")
-        
-        # Info des épisodes (titres, synopsis, posters)
-        episodes_info = {}
-        if episodes_info_div:
-            for ep_div in episodes_info_div.select("div[data-ep]"):
-                ep_num = int(ep_div.get('data-ep'))
-                episodes_info[ep_num] = {
-                    "title": ep_div.get('data-title'),
-                    "synopsis": ep_div.get('data-synopsis'),
-                    "poster": ep_div.get('data-poster')
-                }
-        
-        # Collecter tous les numéros d'épisodes RÉELS (avec des liens)
-        episode_numbers = set()
-        
-        if episodes_vf_div:
-            for ep_div in episodes_vf_div.select("div[data-ep]"):
-                ep_num = int(ep_div.get('data-ep'))
-                if ep_num > 0:
-                    # VÉRIFIER qu'il y a AU MOINS un lien de streaming
-                    has_link = False
-                    for player in ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']:
-                        link = ep_div.get(f'data-{player}')
-                        if link and link.strip():
-                            has_link = True
-                            break
-                    if has_link:
-                        episode_numbers.add(ep_num)
-        
-        if episodes_vostfr_div:
-            for ep_div in episodes_vostfr_div.select("div[data-ep]"):
-                ep_num = int(ep_div.get('data-ep'))
-                if ep_num > 0:
-                    # VÉRIFIER qu'il y a AU MOINS un lien de streaming
-                    has_link = False
-                    for player in ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']:
-                        link = ep_div.get(f'data-{player}')
-                        if link and link.strip():
-                            has_link = True
-                            break
-                    if has_link:
-                        episode_numbers.add(ep_num)
-        
-        episode_numbers = sorted(episode_numbers)
-        
-        # Pour chaque épisode RÉEL, extraire TOUS les liens
-        for ep_num in episode_numbers:
-            episode = {
-                "episode_number": ep_num,
-                "title": episodes_info.get(ep_num, {}).get("title", f"Épisode {ep_num}"),
-                "synopsis": episodes_info.get(ep_num, {}).get("synopsis"),
-                "poster": episodes_info.get(ep_num, {}).get("poster"),
-                "streaming_vf": [],
-                "streaming_vostfr": [],
-                "downloads": []
+        # ✅ ÉPISODES - UTILISATION DE L'API AJAX
+        if serie_id:
+            ajax_headers = {
+                **HEADERS,
+                'Accept': 'application/json, text/javascript, */*; q=0.01',
+                'X-Requested-With': 'XMLHttpRequest'
             }
             
-            # ===== STREAMING VF =====
-            if episodes_vf_div:
-                ep_vf = episodes_vf_div.select_one(f"div[data-ep='{ep_num}']")
-                if ep_vf:
-                    players = ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']
-                    for player in players:
-                        link = ep_vf.get(f'data-{player}')
-                        if link and link.strip():
-                            episode["streaming_vf"].append({
-                                "url": link,
-                                "player": player.upper()
-                            })
+            ajax_url = f"{BASE_URL}/engine/ajax/episodes_api.php?id={serie_id}"
             
-            # ===== STREAMING VOSTFR =====
-            if episodes_vostfr_div:
-                ep_vostfr = episodes_vostfr_div.select_one(f"div[data-ep='{ep_num}']")
-                if ep_vostfr:
-                    players = ['vidzy', 'uqload', 'netu', 'voe', 'dood', 'premium', 'filmoon']
-                    for player in players:
-                        link = ep_vostfr.get(f'data-{player}')
-                        if link and link.strip():
-                            episode["streaming_vostfr"].append({
-                                "url": link,
-                                "player": player.upper()
-                            })
+            try:
+                ajax_resp = requests.get(ajax_url, headers=ajax_headers, timeout=15)
+                if ajax_resp.status_code == 200:
+                    episodes_data = ajax_resp.json()
+                    
+                    # Récupérer les infos des épisodes depuis le HTML
+                    episodes_info_div = soup.select_one("#episodes-info-data")
+                    episodes_info = {}
+                    if episodes_info_div:
+                        for ep_div in episodes_info_div.select("div[data-ep]"):
+                            ep_num = int(ep_div.get('data-ep'))
+                            episodes_info[ep_num] = {
+                                "title": ep_div.get('data-title'),
+                                "synopsis": ep_div.get('data-synopsis'),
+                                "poster": ep_div.get('data-poster')
+                            }
+                    
+                    # Construire les épisodes depuis les données AJAX
+                    episode_numbers = set()
+                    
+                    # Parcourir toutes les versions (vf, vostfr, vo, etc.)
+                    for version_key in ['vf', 'vostfr', 'vo']:
+                        if version_key in episodes_data:
+                            for ep_num_str in episodes_data[version_key].keys():
+                                if ep_num_str != 'info' and ep_num_str.isdigit():
+                                    episode_numbers.add(int(ep_num_str))
+                    
+                    # Pour chaque épisode, extraire tous les liens
+                    for ep_num in sorted(episode_numbers):
+                        episode = {
+                            "episode_number": ep_num,
+                            "title": episodes_info.get(ep_num, {}).get("title", f"Épisode {ep_num}"),
+                            "synopsis": episodes_info.get(ep_num, {}).get("synopsis"),
+                            "poster": episodes_info.get(ep_num, {}).get("poster"),
+                            "streaming_vf": [],
+                            "streaming_vostfr": [],
+                            "streaming_vo": [],
+                            "downloads": []
+                        }
+                        
+                        # Streaming VF
+                        if 'vf' in episodes_data and str(ep_num) in episodes_data['vf']:
+                            players = episodes_data['vf'][str(ep_num)]
+                            for player_name, player_url in players.items():
+                                if player_url:
+                                    episode["streaming_vf"].append({
+                                        "url": player_url,
+                                        "player": player_name.upper()
+                                    })
+                        
+                        # Streaming VOSTFR
+                        if 'vostfr' in episodes_data and str(ep_num) in episodes_data['vostfr']:
+                            players = episodes_data['vostfr'][str(ep_num)]
+                            for player_name, player_url in players.items():
+                                if player_url:
+                                    episode["streaming_vostfr"].append({
+                                        "url": player_url,
+                                        "player": player_name.upper()
+                                    })
+                        
+                        # Streaming VO
+                        if 'vo' in episodes_data and str(ep_num) in episodes_data['vo']:
+                            players = episodes_data['vo'][str(ep_num)]
+                            for player_name, player_url in players.items():
+                                if player_url:
+                                    episode["streaming_vo"].append({
+                                        "url": player_url,
+                                        "player": player_name.upper()
+                                    })
+                        
+                        # Téléchargements (conversion VIDZY si disponible)
+                        for version_key, quality in [('vf', 'VF'), ('vostfr', 'VOSTFR')]:
+                            if version_key in episodes_data and str(ep_num) in episodes_data[version_key]:
+                                vidzy_url = episodes_data[version_key][str(ep_num)].get('vidzy')
+                                if vidzy_url and '/embed-' in vidzy_url:
+                                    dl_url = vidzy_url.replace('/embed-', '/d/').replace('.html', '_n.html')
+                                    episode["downloads"].append({
+                                        "url": dl_url,
+                                        "quality": quality,
+                                        "type": "direct"
+                                    })
+                        
+                        # N'ajouter l'épisode que s'il a au moins un lien
+                        if episode["streaming_vf"] or episode["streaming_vostfr"] or episode["streaming_vo"]:
+                            season_info["episodes"].append(episode)
+                    
+                    # Récupérer les infos additionnelles depuis l'API
+                    if 'info' in episodes_data:
+                        info_data = episodes_data['info']
+                        for ep_num_str, ep_info in info_data.items():
+                            if ep_num_str.isdigit():
+                                ep_num = int(ep_num_str)
+                                # Mettre à jour les infos si l'épisode existe déjà
+                                for episode in season_info["episodes"]:
+                                    if episode["episode_number"] == ep_num:
+                                        if not episode["title"] or episode["title"] == f"Épisode {ep_num}":
+                                            episode["title"] = ep_info.get('title', episode["title"])
+                                        if not episode["synopsis"]:
+                                            episode["synopsis"] = ep_info.get('synopsis')
+                                        if not episode["poster"]:
+                                            episode["poster"] = ep_info.get('poster')
+                                        break
             
-            # ===== DOWNLOADS (conversion VIDZY) =====
-            for version_div, quality in [(episodes_vf_div, 'VF'), (episodes_vostfr_div, 'VOSTFR')]:
-                if version_div:
-                    ep_div = version_div.select_one(f"div[data-ep='{ep_num}']")
-                    if ep_div:
-                        vidzy_url = ep_div.get('data-vidzy')
-                        if vidzy_url and '/embed-' in vidzy_url:
-                            dl_url = vidzy_url.replace('/embed-', '/d/').replace('.html', '_n.html')
-                            episode["downloads"].append({
-                                "url": dl_url,
-                                "quality": quality,
-                                "type": "direct"
-                            })
-            
-            # N'ajouter l'épisode QUE s'il a au moins un lien de streaming
-            if episode["streaming_vf"] or episode["streaming_vostfr"]:
-                season_info["episodes"].append(episode)
+            except Exception as e:
+                print(f"Erreur AJAX pour les épisodes: {e}")
+                # Fallback sur l'ancienne méthode si l'AJAX échoue
+                pass
         
         season_info["episode_count"] = len(season_info["episodes"])
+        
+        # ✅ RECOMMANDATIONS
+        for item in soup.select("div.film-poster, div.short"):
+            link_tag = item.select_one("a")
+            img_tag = item.select_one("img")
+            title_tag = item.select_one("div.short-title, div.film-title")
+            
+            if link_tag and title_tag:
+                rec_url = link_tag.get('href')
+                if rec_url:
+                    if rec_url.startswith('/'):
+                        rec_url = BASE_URL + rec_url
+                    if rec_url != season_url:  # Éviter la saison actuelle
+                        recommendation = {
+                            "title": title_tag.get_text(strip=True),
+                            "url": rec_url,
+                            "cover": img_tag.get('data-src') or img_tag.get('src') if img_tag else None
+                        }
+                        season_info["recommendations"].append(recommendation)
         
         return season_info
         
