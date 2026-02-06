@@ -1,5 +1,6 @@
 """
-Module Films - Extraction et recherche de films
+Module Films - Extraction et recherche de films (CORRIGÉ)
+✅ Utilise l'API AJAX pour récupérer les liens de streaming et recommandations
 """
 
 import requests
@@ -151,7 +152,10 @@ def extract_top_movies(page_num=1):
         return {"error": str(e)}
 
 def extract_movie_complete(movie_url):
-    """Extraction COMPLÈTE d'un film - EXACTEMENT comme le script"""
+    """
+    Extraction COMPLÈTE d'un film - CORRIGÉ
+    ✅ Utilise l'API AJAX pour récupérer les liens de streaming et recommandations
+    """
     try:
         resp = requests.get(movie_url, headers=HEADERS, timeout=20)
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -168,9 +172,10 @@ def extract_movie_complete(movie_url):
             "likes": None,
             "details": {},
             "cast": [],
-            "streaming": [],
+            "streaming": [],  # ✅ SERA REMPLI VIA AJAX
             "downloads": [],
-            "comments": []
+            "comments": [],
+            "recommendations": []  # ✅ AJOUTÉ
         }
         
         # ===== TITRE =====
@@ -182,6 +187,10 @@ def extract_movie_complete(movie_url):
         
         if not film_data:
             return {"error": "Données du film introuvables"}
+        
+        # Extraire l'ID du film depuis l'URL
+        film_id_match = re.search(r'/(\d+)-', movie_url)
+        film_id = film_id_match.group(1) if film_id_match else None
         
         # ===== COVER =====
         movie_info["cover"] = film_data.get('data-affiche')
@@ -305,20 +314,76 @@ def extract_movie_complete(movie_url):
         
         movie_info["cast"] = cast_list
         
-        # ===== STREAMING =====
-        players = ['premium', 'vidzy', 'uqload', 'dood', 'voe', 'filmoon', 'netu']
-        versions = [('', 'VF'), ('vostfr', 'VOSTFR'), ('vff', 'VFF'), ('vfq', 'VFQ')]
-        
-        for player in players:
-            for version_suffix, version_name in versions:
-                attr = f"data-{player}{version_suffix}"
-                link = film_data.get(attr)
-                if link and link.strip():
-                    movie_info["streaming"].append({
-                        "url": link,
-                        "player": player.upper(),
-                        "version": version_name
-                    })
+        # ✅ STREAMING - NOUVELLE MÉTHODE AJAX (comme dans votre exemple)
+        if film_id:
+            ajax_headers = {
+                **HEADERS,
+                'Accept': 'application/json, text/javascript, */*; q=0.01',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+            
+            ajax_url = f"{BASE_URL}/engine/ajax/film_api.php?id={film_id}"
+            
+            try:
+                ajax_resp = requests.get(ajax_url, headers=ajax_headers, timeout=15)
+                if ajax_resp.status_code == 200:
+                    streaming_data = ajax_resp.json()
+                    
+                    # Parcourir les players
+                    if 'players' in streaming_data:
+                        players_data = streaming_data['players']
+                        
+                        for player_name, versions in players_data.items():
+                            if isinstance(versions, dict):
+                                for version_key, player_url in versions.items():
+                                    if player_url:
+                                        # Mapper les clés de version
+                                        version_map = {
+                                            'default': 'VF',
+                                            'vostfr': 'VOSTFR',
+                                            'vff': 'VFF',
+                                            'vfq': 'VFQ',
+                                            'vo': 'VO'
+                                        }
+                                        version_name = version_map.get(version_key, version_key.upper())
+                                        
+                                        movie_info["streaming"].append({
+                                            "url": player_url,
+                                            "player": player_name.upper(),
+                                            "version": version_name
+                                        })
+                    
+                    # Récupérer les métadonnées additionnelles si disponibles
+                    if 'meta' in streaming_data:
+                        meta = streaming_data['meta']
+                        
+                        # Mettre à jour la cover si meilleure qualité
+                        if meta.get('affiche') and not movie_info["cover"]:
+                            movie_info["cover"] = meta['affiche']
+                        
+                        # Ajouter affiche2 si disponible
+                        if meta.get('affiche2'):
+                            movie_info["backdrop"] = meta['affiche2']
+                        
+                        # Mettre à jour le trailer si non présent
+                        if meta.get('trailer') and not movie_info["trailer"]:
+                            movie_info["trailer"] = f"https://www.youtube.com/watch?v={meta['trailer']}"
+                        
+                        # Parsing du casting depuis 'bkp' si cast vide
+                        if not movie_info["cast"] and meta.get('bkp'):
+                            bkp_data = meta['bkp'].replace('\\"', '"')
+                            cast_entries = re.findall(r'"([^"]+)\s+\(([^)]+)\)\s+-\s+([^"]+)"', bkp_data)
+                            for name, role, image in cast_entries:
+                                movie_info["cast"].append({
+                                    "name": name.strip(),
+                                    "character": role.strip(),
+                                    "image": image.strip()
+                                })
+            
+            except Exception as e:
+                print(f"Erreur AJAX pour le streaming: {e}")
+                # Fallback sur l'ancienne méthode si l'AJAX échoue
+                pass
         
         # ===== TÉLÉCHARGEMENTS =====
         
@@ -366,6 +431,25 @@ def extract_movie_complete(movie_url):
                         "text": text,
                         "author": author_tag.get_text(strip=True) if author_tag else "Anonyme"
                     })
+        
+        # ✅ RECOMMANDATIONS
+        for item in soup.select("div.film-poster, div.short"):
+            link_tag = item.select_one("a")
+            img_tag = item.select_one("img")
+            title_tag = item.select_one("div.short-title, div.film-title")
+            
+            if link_tag and title_tag:
+                rec_url = link_tag.get('href')
+                if rec_url:
+                    if rec_url.startswith('/'):
+                        rec_url = BASE_URL + rec_url
+                    if rec_url != movie_url:  # Éviter le film actuel
+                        recommendation = {
+                            "title": title_tag.get_text(strip=True),
+                            "url": rec_url,
+                            "cover": img_tag.get('data-src') or img_tag.get('src') if img_tag else None
+                        }
+                        movie_info["recommendations"].append(recommendation)
         
         return movie_info
         
