@@ -372,30 +372,31 @@ def extract_movie_complete(movie_url):
                 print(f"Erreur AJAX pour le streaming: {e}")
                 pass
 
-        for quality, attr in [('moyenne', 'data-vidzy'), ('basse', 'data-vidzyvostfr')]:
-            vidzy_url = film_data.get(attr)
-            if vidzy_url and '/embed-' in vidzy_url:
-                dl_url = vidzy_url.replace('/embed-', '/d/').replace('.html', '_n.html')
-                movie_info["downloads"].append({
-                    "url": dl_url,
-                    "quality": quality,
-                    "type": "direct"
-                })
+        try:
+            ajax_headers_dl = {
+                **HEADERS,
+                'Accept': 'application/json, text/javascript, */*; q=0.01',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+            ajax_url_dl = f"{BASE_URL}/engine/ajax/film_api.php?id={film_id}"
+            ajax_resp_dl = requests.get(ajax_url_dl, headers=ajax_headers_dl, timeout=15)
+            if ajax_resp_dl.status_code == 200:
+                ajax_data_dl = ajax_resp_dl.json()
+                p_dl = ajax_data_dl.get('players', {})
+                vidzy_dl = p_dl.get('vidzy', {})
+                is_premium_dl = film_data.get('data-ispremium', 'false') == 'true'
+                premium_dl = p_dl.get('premium', {}) if is_premium_dl else {}
 
-        for option in soup.select("#downloadOptions .option"):
-            text = option.get_text(strip=True)
-            onclick = option.get('onclick', '')
-
-            version = "FRENCH" if "FRENCH" in text or "VF" in text else "VOSTFR" if "VOSTFR" in text else "UNKNOWN"
-
-            match = re.search(r"downloadFile\(['\"]([^'\"]+)['\"]\)", onclick)
-            if match:
-                movie_info["downloads"].append({
-                    "version": version,
-                    "quality": match.group(1),
-                    "text": text,
-                    "type": "option"
-                })
+                for quality, key in [('haute', 'vff'), ('moyenne', 'vfq'), ('basse', 'vostfr')]:
+                    url_dl = premium_dl.get(key) or vidzy_dl.get(key) or ''
+                    if url_dl and '/embed-' in url_dl:
+                        movie_info["downloads"].append({
+                            "url": url_dl.replace('/embed-', '/d/'),
+                            "quality": quality,
+                            "type": "direct"
+                        })
+        except:
+            pass
 
         for comment_div in soup.select("div.comm-item"):
             text_div = comment_div.select_one(".comm-two")
