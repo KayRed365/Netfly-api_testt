@@ -49,30 +49,62 @@ const normText = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 // Les playlists ne fournissent que des pays/groupes : le genre est DÉDUIT du nom de la chaîne
 // (règles ci-dessous, premier match gagnant). Ce n'est donc pas parfait : ajuste CAT_RULES si besoin.
 const CAT_LABELS = {
-    news: 'Actualités', sport: 'Sport', kids: 'Enfants', anime: 'Anime', movies: 'Films', series: 'Séries',
+    general: 'Généraliste', news: 'Actualités', sport: 'Sport', kids: 'Enfants', anime: 'Anime', movies: 'Films', series: 'Séries',
     music: 'Musique', radio: 'Radio', docs: 'Docs & enquêtes', life: 'Cuisine & auto', fun: 'Divertissement',
     ambient: 'Ambiance', adult: 'Adulte (+18)', other: 'Autres',
 };
 const CAT_RULES = [
     ['adult',   /\b(adult|adulte|xxx|porn|porno|playboy|hustler|brazzers|erotic|erotica|erotique|erotik|sexy|sex|naughty|penthouse|dorcel|redlight)\b|18\+|\+18/],
-    ['anime',   /\b(anime|animes|manga|naruto|aniverse|one piece|dragon ball|crunchyroll|beyblade|yu-?gi-?oh|inazuma|pokemon|bleach|toku)\b/],
-    ['kids',    /\b(kids?|kidz|enfants?|jeunesse|junior|cartoons?|toons?|disney|nick|nickelodeon|gulli|tiji|boomerang|baby|bebe|pocoyo|peppa|bob l.?eponge|spongebob|paw patrol|pat.?patrouille|tortues ninja|masha|teletubbies|caillou|pingu|lapins cretins|mr\.? bean|charlotte aux fraises|h2o|monstres et creatures|supertoons|wasabi|totally spies|icarly|cocomelon)\b/],
+    ['general', /^(tf1|france [2-5]|m6|arte|w9|tmc|tfx|6ter|nrj ?12|c8|cstar|t18|novo ?19|cherie 25|rmc story|rmc decouverte|france o|tf1 plus)$/],
+    ['anime',   /\b(anime|animes|manga|naruto|aniverse|one piece|dragon ball|crunchyroll|beyblade|yu-?gi-?oh|inazuma|pokemon|bleach|toku|sailor moon|hunter x hunter|jojo)\b/],
+    ['kids',    /\b(kids?|kidz|enfants?|jeunesse|junior|cartoons?|toons?|disney|nick|nickelodeon|gulli|tiji|boomerang|baby|bebe|pocoyo|peppa|maya l.?abeille|rabbids|barney|blippi|moonbug|bob l.?eponge|spongebob|paw patrol|pat.?patrouille|tortues ninja|masha|teletubbies|caillou|pingu|lapins cretins|mr\.? bean|charlotte aux fraises|h2o|monstres et creatures|supertoons|wasabi|totally spies|icarly|cocomelon)\b/],
     ['news',    /\b(news|info|infos|actualites?|journal|bfm|cnews|c news|lci|euronews|france 24|bloomberg|reuters|al jazeera|cnn|cnbc|sky news|i24|public senat|lcp|weather|meteo|newsmax|newsy|business|economie|bourse|parlementaire)\b/],
     ['sport',   /\b(sports?|foot|football|soccer|tennis|golf|rugby|basket|nba|nfl|nhl|mlb|ufc|mma|boxing|boxe|wwe|racing|moto|motor|f1|formula|cyclisme|velo|equidia|equitation|cheval|trot|galop|bein|eurosport|dazn|fifa|olympi\w*|l.?equipe|barca|psg|fight|surf|ski|billard|region \d+|racing \d+)\b/],
+    ['fun',     /\b(catfish|les anges|reality|realite|hot ones|dhar mann|mrbeast|smosh|try guys)\b/],
     ['radio',   /\b(radio|france inter|sud radio|fun radio|skyrock)\b/],
     ['music',   /\b(music|musique|vevo|mtv|hits?|pop|rock|hip-?hop|rap|r&b|jazz|metal|k-?pop|kpop|clubbing|dance|nrj|karaoke|concerts?|rolling stones|stones)\b/],
     ['ambient', /\b(vibes|fireplace|cozy|relax\w*|lofi|ambient|ambiance|chill)\b/],
-    ['series',  /\b(series?|novelas?|telenovelas?|sitcoms?|soap|k.?drama|plus belle la vie|un si grand soleil|un village francais|alerte a malibu|alerte cobra|rookie blue|degrassi|les filles d a cote|les riches pleurent|jodha|passion novelas|sci-?fi)\b/],
-    ['movies',  /\b(films?|cinema|cine|movies?|western|thriller|horror|horreur|polar|box office|action|comedies?|comedy|drames?|drama|romance|romantiques?|rakuten|trailers?|allocine|fantastique|classics?|moviesphere|brefcinema|nanar)\b/],
-    ['docs',    /\b(docs?|documentaires?|documentary|nature|animaux|discovery|natgeo|national geographic|bbc earth|history|histoire|science|space|cosmos|crime|crimes|enquetes?|faits divers|mayday|investigation|mystere|voyages?|travel|echappees|invitation au voyage|cap terre|destination|secrets|reportages?|accuse|homicide|intocrime|incroyables fortunes|alerte secours|au coeur du danger)\b/],
+    ['series',  /\b(series?|serien|novelas?|telenovelas?|sitcoms?|soap|k.?drama|plus belle la vie|un si grand soleil|un village francais|alerte a malibu|alerte cobra|rookie blue|degrassi|les filles d a cote|les riches pleurent|jodha|passion novelas|sci-?fi|zee one|zee tv)\b/],
+    ['movies',  /\b(films?|filme|kino|cinema|cine|movies?|western|thriller|horror|horreur|polar|box office|action|comedies?|comedy|drames?|drama|romance|romantiques?|rakuten|trailers?|allocine|fantastique|classics?|moviesphere|brefcinema|nanar|bollywood)\b/],
+    ['docs',    /\b(docs?|documentaires?|documentary|nature|animaux|discovery|natgeo|national geographic|bbc earth|history|histoire|science|space|cosmos|crime|crimes|enquetes?|faits divers|mayday|investigation|mystere|voyages?|travel|echappees|invitation au voyage|cap terre|destination|secrets|reportages?|accuse|homicide|intocrime|incroyables fortunes|alerte secours|au coeur du danger|epicurieux|jamy|dormir chez vous|ushuaia|ice pilots|wicked tuna)\b/],
     ['life',    /\b(cuisine|cook|cooking|chefs?|recettes?|gourmet|food|750g|saveurs|maison|deco|jardin|mecanic|auto|drive|top gear|bons plans)\b/],
     ['fun',     /\b(jeux|games?|quiz|millions|motus|z.?amours|reality|realite|les anges|catfish|arthur|juste pour rire|humour|variete|show|familles en scene|y.?a que la verite|dhar mann|brut|house of creators|comedians?)\b/],
 ];
 
-function categorize(name, group) {
+// Genre fourni par la source : la playlist Samsung met un tag devant le nom, ex. "[Kids] 72. LooLoo Kids", "[Dokus & Wissen] …"
+// (dans la langue du pays). Plus fiable que le nom seul → prioritaire, avec les règles de nom en secours.
+const TAG_RULES = [
+    ['anime',   /anime|manga/],
+    ['kids',    /\b(kids?|kinder|enfants?|jeunesse|junior|ninos|bambini|criancas)\b/],
+    ['news',    /news|nachrichten|actualit|informations?|noticias|notizie|\binfo\b/],
+    ['sport',   /sport|fussball|fu\u00dfball|football|soccer|futbol|calcio|motor|outdoors/],
+    ['movies',  /\b(films?|filme|movies?|cine\w*|kino|sci-?fi|horror|western)\b/],
+    ['series',  /\b(series?|serien|novelas?|telenovelas?|drama)\b/],
+    ['docs',    /doku|\bdocs?\b|documentar|nature|history|science|wissen|crime|krimi|histoire|decouverte|wissenschaft/],
+    ['music',   /music|musik|musique|musica|concert|karaoke/],
+    ['ambient', /ambient|ambiance|relax|chill/],
+    ['life',    /food|cuisine|cook|home|garden|lifestyle|travel|voyage|auto\b|wohnen|reise/],
+    ['fun',     /entertainment|comedy|reality|game ?shows?|divertissement|unterhaltung|pop culture|humor|\bshows?\b/],
+    ['radio',   /radio/],
+];
+function categoryFromTag(tag, name) {
+    const t = normText(tag);
+    if (!t) return null;
+    for (const [id, re] of TAG_RULES) {
+        if (!re.test(t)) continue;
+        // "Musik & Ambient" mélange musique et ambiances : on tranche avec le nom
+        if (id === 'music' && /vibes|fireplace|cozy|relax|lofi|ambient|storm|rain|ocean|island|fall|winter/.test(normText(name))) return 'ambient';
+        return id;
+    }
+    return null;
+}
+
+function categorize(name, group, genreTag) {
     const g = (group || '').toLowerCase();
     const n = normText(name).replace(/^\d+\.\s*/, '');
     if (CAT_RULES[0][1].test(n)) return 'adult';
+    const fromTag = categoryFromTag(genreTag, name);
+    if (fromTag) return fromTag;
     if (g === 'radio') return 'radio';
     if (g === 'equidia' || g === 'lequipe.fr') return 'sport';
     for (const [id, re] of CAT_RULES) if (re.test(n)) return id;
@@ -120,11 +152,65 @@ function parseVariants(text) {
     }
     if (!variants.length) return null;
     variants.sort((a, b) => (b.height || 0) - (a.height || 0) || (b.bandwidth || 0) - (a.bandwidth || 0));
-    return { ...variants[0], variants: variants.length };
+    const seen = new Set();
+    const levels = [];
+    for (const v of variants) {
+        const k = `${v.height}|${v.bandwidth}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        levels.push({ width: v.width, height: v.height, fps: v.fps, bandwidth: v.bandwidth, codecs: v.codecs });
+        if (levels.length >= 12) break;
+    }
+    return { ...variants[0], variants: variants.length, levels };
+}
+
+// Quand le manifeste n'annonce pas RESOLUTION : estimation grossière d'après le débit
+function estimateHeight(bw) {
+    if (!bw) return null;
+    if (bw >= 6e6) return 1080;
+    if (bw >= 2.8e6) return 720;
+    if (bw >= 1e6) return 480;
+    return 360;
 }
 
 function emptyMedia(tagHeight) {
-    return { width: null, height: tagHeight || null, fps: null, bandwidth: null, codecs: null, variants: 0, source: tagHeight ? 'name' : null };
+    return { width: null, height: tagHeight || null, fps: null, bandwidth: null, codecs: null, variants: 0, levels: [], source: tagHeight ? 'name' : null };
+}
+
+// ───────────────────── Pays ─────────────────────
+let regionFr = null, regionEn = null;
+try { regionFr = new Intl.DisplayNames(['fr'], { type: 'region' }); regionEn = new Intl.DisplayNames(['en'], { type: 'region' }); } catch {}
+const COUNTRY_BY_NAME = new Map();
+if (regionEn) {
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    for (const a of A) for (const b of A) {
+        const code = a + b;
+        for (const dn of [regionEn, regionFr]) {
+            // premier code gagnant : "France" → FR (et non FX, ancien code « France métropolitaine »)
+            try { const n = dn.of(code); if (n && n !== code && !COUNTRY_BY_NAME.has(normText(n))) COUNTRY_BY_NAME.set(normText(n), code); } catch {}
+        }
+    }
+}
+for (const [k, v] of Object.entries({ usa: 'US', 'united states of america': 'US', uk: 'GB', 'great britain': 'GB', 'czech republic': 'CZ', turkiye: 'TR', 'south korea': 'KR', uae: 'AE' })) COUNTRY_BY_NAME.set(k, v);
+
+function countryName(code) {
+    if (!code) return null;
+    try { return (regionFr && regionFr.of(code)) || code; } catch { return code; }
+}
+
+// 1) tvg-country de la playlist (code ISO) → 2) nom de pays dans group-title (Samsung) → 3) ParaTV = contenu français (supposé)
+function resolveCountry(attrs, source) {
+    const raw = (attrs['tvg-country'] || '').trim();
+    if (raw) {
+        const first = raw.split(/[;,|/\s]+/)[0];
+        if (/^[A-Za-z]{2}$/.test(first)) { const c = first.toUpperCase(); return { code: c === 'UK' ? 'GB' : c, src: 'playlist' }; }
+        const byName = COUNTRY_BY_NAME.get(normText(raw));
+        if (byName) return { code: byName, src: 'playlist' };
+    }
+    const g = COUNTRY_BY_NAME.get(normText(attrs['group-title'] || ''));
+    if (g) return { code: g, src: 'group' };
+    if (source === 'paratv') return { code: 'FR', src: 'assumed' };
+    return { code: null, src: null };
 }
 
 // ───────────────────── État global ─────────────────────
@@ -176,11 +262,14 @@ function sign(absUrl, h) {
     return crypto.createHmac('sha256', PROXY_SECRET).update(absUrl + '|' + (h || '')).digest('base64url').slice(0, 24);
 }
 
-function buildProxyUrl(absUrl, headers) {
+function buildProxyUrl(absUrl, headers, opts = {}) {
     let q = `url=b64_${b64u(absUrl)}`;
     let h = '';
     if (headers && Object.keys(headers).length) { h = b64u(JSON.stringify(headers)); q += `&h=${h}`; }
     if (PROXY_SECRET) q += `&sig=${sign(absUrl, h)}`;
+    // Plafond de qualité appliqué par le proxy sur le manifeste maître (retire les variantes trop lourdes)
+    if (opts.maxHeight) q += `&mh=${opts.maxHeight}`;
+    if (opts.maxBandwidth) q += `&mb=${opts.maxBandwidth}`;
     return `/live/proxy?${q}`;
 }
 
@@ -248,9 +337,11 @@ function parseM3U(content, sourceName) {
             for (const m of line.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[m[1]] = m[2];
             const rest = line.replace(/[\w-]+="[^"]*"/g, '');
             const rawName = rest.slice(rest.indexOf(',') + 1);
-            const tagMatch = rawName.match(/\[([^\]]*)\]/);
+            const tags = [...rawName.matchAll(/\[([^\]]*)\]/g)].map(m => m[1]);
+            const qualTag = tags.find(t => heightFromTag(t)) || '';      // ex. "1080p-canalplus.com"
+            const genreTag = tags.find(t => !heightFromTag(t)) || '';    // ex. "Kids", "Dokus & Wissen"
             const name = rawName.replace(/\[[^\]]*\]/g, '').trim();
-            cur = { attrs, name, tag: tagMatch ? tagMatch[1] : '', headers: { ...pending } };
+            cur = { attrs, name, qualTag, genreTag, headers: { ...pending } };
             pending = {};
             continue;
         }
@@ -262,6 +353,7 @@ function parseM3U(content, sourceName) {
                 let id = `${cur.attrs['tvg-chno'] || ''}_${cur.name}`.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
                 if (usedIds.has(id)) { let i = 2; while (usedIds.has(`${id}_${i}`)) i++; id = `${id}_${i}`; }
                 usedIds.add(id);
+                const ctry = resolveCountry(cur.attrs, sourceName);
                 channels.push({
                     id, name: cur.name,
                     group: cur.attrs['group-title'] || 'Other',
@@ -271,8 +363,14 @@ function parseM3U(content, sourceName) {
                     url: line,
                     customHeaders: sanitizeHeaders(cur.headers),
                     source: sourceName,
-                    category: categorize(cur.name, cur.attrs['group-title']),
-                    media: emptyMedia(heightFromTag(cur.tag)),
+                    tvgId: cur.attrs['tvg-id'] || null,
+                    tvgName: cur.attrs['tvg-name'] || null,
+                    language: cur.attrs['tvg-language'] || null,
+                    genreTag: cur.genreTag || null,
+                    attrs: cur.attrs,
+                    countryCode: ctry.code, countrySource: ctry.src,
+                    category: categorize(cur.name, cur.attrs['group-title'], cur.genreTag),
+                    media: emptyMedia(heightFromTag(cur.qualTag)),
                     isAlive: null, reason: null, lastCheck: null, lastAlive: null,
                 });
             }
@@ -405,7 +503,30 @@ function cacheSet(key, data, ttl) {
 }
 
 // ───────────────────── Réécriture des manifestes ─────────────────────
-function rewriteManifest(text, baseUrl, headers) {
+// Retire d'un manifeste maître les variantes au-dessus de maxHeight / maxBandwidth (garde au moins la plus légère)
+function filterMasterVariants(text, { maxHeight, maxBandwidth } = {}) {
+    if (!maxHeight && !maxBandwidth) return text;
+    const lines = text.split(/\r?\n/);
+    const entries = [];
+    for (let i = 0; i < lines.length; i++) {
+        if (!lines[i].startsWith('#EXT-X-STREAM-INF:')) continue;
+        let j = i + 1;
+        while (j < lines.length && (!lines[j].trim() || lines[j].startsWith('#'))) j++;
+        const res = lines[i].match(/RESOLUTION=(\d+)x(\d+)/);
+        const bw = lines[i].match(/[:,]BANDWIDTH=(\d+)/);
+        entries.push({ i, j, h: res ? +res[2] : null, bw: bw ? +bw[1] : null });
+    }
+    if (entries.length < 2) return text;
+    const ok = e => (!maxHeight || e.h === null || e.h <= maxHeight) && (!maxBandwidth || e.bw === null || e.bw <= maxBandwidth);
+    let keep = entries.filter(ok);
+    if (!keep.length) keep = [entries.reduce((a, b) => ((a.bw || a.h || 0) <= (b.bw || b.h || 0) ? a : b))];
+    const drop = new Set();
+    for (const e of entries) if (!keep.includes(e)) { drop.add(e.i); drop.add(e.j); }
+    return lines.filter((_, idx) => !drop.has(idx)).join('\n');
+}
+
+function rewriteManifest(text, baseUrl, headers, opts = {}) {
+    text = filterMasterVariants(text, opts);
     const toProxy = ref => buildProxyUrl(new URL(ref, baseUrl).href, headers);
     return text.split(/\r?\n/).map(line => {
         const t = line.trim();
@@ -417,8 +538,8 @@ function rewriteManifest(text, baseUrl, headers) {
     }).join('\n');
 }
 
-async function proxyFetch(url, customHeaders = {}) {
-    const key = url + '|' + JSON.stringify(customHeaders);
+async function proxyFetch(url, customHeaders = {}, opts = {}) {
+    const key = url + '|' + JSON.stringify(customHeaders) + '|' + JSON.stringify(opts);
     const hit = cacheGet(key);
     if (hit) return hit;
     if (inflight.has(key)) return inflight.get(key);
@@ -441,7 +562,7 @@ async function proxyFetch(url, customHeaders = {}) {
 
         let result, ttl;
         if (looksM3U8) {
-            const text = rewriteManifest(buffer.toString('utf-8'), finalUrl, customHeaders);
+            const text = rewriteManifest(buffer.toString('utf-8'), finalUrl, customHeaders, opts);
             result = { body: Buffer.from(text, 'utf-8'), contentType: 'application/vnd.apple.mpegurl' };
             ttl = MANIFEST_CACHE_TTL;
         } else {
@@ -482,7 +603,10 @@ async function probeChannel(ch) {
 async function verifyChannel(ch) {
     try {
         const p = await probeChannel(ch);
-        if (p.media && (p.media.height || p.media.fps || p.media.bandwidth)) ch.media = { ...p.media, source: 'manifest' };
+        if (p.media && (p.media.height || p.media.fps || p.media.bandwidth)) {
+            ch.media = { ...p.media, source: 'manifest' };
+            if (!ch.media.height && ch.media.bandwidth) { ch.media.height = estimateHeight(ch.media.bandwidth); ch.media.source = 'estimate'; }
+        }
         ch.isAlive = p.ok;
         ch.reason = p.ok ? null : `${p.step}:HTTP ${p.status}${p.status === 403 || p.status === 451 ? ' (géoblocage probable)' : ''}`;
     } catch (err) {
@@ -553,6 +677,8 @@ function publicChannel(c) {
     const m = c.media || {};
     return {
         id: c.id, name: c.name, group: c.group, logo: c.logo, country: c.country, chno: c.chno, source: c.source,
+        countryCode: c.countryCode || null, countryName: countryName(c.countryCode), countrySource: c.countrySource || null,
+        language: c.language || null, tvgId: c.tvgId || null, tvgName: c.tvgName || null, genreTag: c.genreTag || null,
         category: c.category, categoryLabel: CAT_LABELS[c.category] || CAT_LABELS.other,
         quality: chQuality(c),
         resolution: m.width && m.height ? `${m.width}x${m.height}` : null,
@@ -573,7 +699,8 @@ function filterChannels(qs, skip = []) {
     const minH = parseInt(qs.minHeight, 10) || 0;
     const minFps = parseFloat(qs.minFps) || 0;
     const group = qs.group ? String(qs.group).toLowerCase() : '';
-    const country = qs.country ? String(qs.country).toLowerCase() : '';
+    // pays : codes ISO ou noms (FR, fr, France, Canada…), plusieurs possibles séparés par des virgules
+    const countries = parseList(qs.country).map(v => (v.length === 2 ? v.toUpperCase() : (COUNTRY_BY_NAME.get(normText(v)) || v.toUpperCase())));
     const sources = parseList(qs.source);
     const status = String(qs.status || (qs.includeDead === '1' ? 'all' : 'default')).toLowerCase();
     const adult = String(qs.adult || '0').toLowerCase();    // 0 (défaut : masqué) | 1 (inclus) | only
@@ -589,12 +716,12 @@ function filterChannels(qs, skip = []) {
             if (status === 'default' && c.isAlive === false) return false;
         }
         if (terms.length && !sk.has('q')) {
-            const hay = normText(c.name + ' ' + c.group + ' ' + c.id);
+            const hay = normText([c.name, c.group, c.id, c.countryName || countryName(c.countryCode), c.genreTag, c.tvgId].join(' '));
             if (!terms.every(t => hay.includes(t))) return false;
         }
         if (cats.length && !sk.has('category') && !cats.includes(c.category)) return false;
         if (group && !sk.has('group') && c.group.toLowerCase() !== group) return false;
-        if (country && !sk.has('country') && (c.country || '').toLowerCase() !== country) return false;
+        if (countries.length && !sk.has('country') && !countries.includes(c.countryCode)) return false;
         if (sources.length && !sk.has('source') && !sources.includes(c.source.toLowerCase())) return false;
 
         if (!sk.has('quality')) {
@@ -613,6 +740,7 @@ function sortChannels(list, sort, order) {
     const keys = {
         num: c => num(c),
         name: c => normText(c.name),
+        country: c => normText(countryName(c.countryCode) || 'zzz'),
         quality: c => (c.media && c.media.height) || -1,
         fps: c => (c.media && c.media.fps) || -1,
         status: c => (c.isAlive === true ? 0 : c.isAlive === null ? 1 : 2),
@@ -647,8 +775,50 @@ router.get('/channels', rateLimiter, (req, res) => {
         success: true, total: matched.length, totalAll: ALL_CHANNELS.length,
         returned: page.length, offset, limit: limit || null,
         verifyInProgress: VERIFY_IN_PROGRESS,
-        channels: page.map(publicChannel),
+        channels: page.map(c => pickFields(publicChannel(c), req.query.fields)),
     });
+});
+
+// ?fields=id,name,logo → réponse allégée
+function pickFields(obj, fields) {
+    const list = parseList(fields);
+    if (!list.length) return obj;
+    const keys = Object.keys(obj);
+    const out = {};
+    for (const k of keys) if (list.includes(k.toLowerCase())) out[k] = obj[k];
+    return out;
+}
+
+// Fiche complète d'une chaîne (tous les attributs de la playlist + niveaux de qualité)
+router.get('/channels/:id', rateLimiter, (req, res) => {
+    const ch = ALL_CHANNELS.find(c => c.id === req.params.id);
+    if (!ch) return res.status(404).json({ success: false, error: 'chaîne introuvable' });
+    res.json({
+        success: true,
+        channel: {
+            ...publicChannel(ch),
+            levels: (ch.media && ch.media.levels) || [],
+            attrs: ch.attrs || {},
+            requiresHeaders: Object.keys(ch.customHeaders || {}),
+            directPlayable: !['Referer', 'Origin', 'Cookie'].some(k => ch.customHeaders[k]),
+            lastAlive: ch.lastAlive,
+        },
+    });
+});
+
+// Logo de la chaîne relayé par le serveur (évite hotlink / contenu mixte), mis en cache 24 h par le navigateur
+router.get('/logo/:id', rateLimiter, async (req, res) => {
+    const ch = ALL_CHANNELS.find(c => c.id === req.params.id);
+    if (!ch || !ch.logo) return res.status(404).json({ success: false, error: 'logo introuvable' });
+    try {
+        const r = await proxyFetch(ch.logo, {});
+        if (!/^image\//i.test(r.contentType)) return res.status(415).json({ success: false, error: 'ce n\'est pas une image' });
+        res.setHeader('Content-Type', r.contentType);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.send(r.body);
+    } catch (err) {
+        res.status(502).json({ success: false, error: err.message, upstreamStatus: err.upstreamStatus || null });
+    }
 });
 
 // Compteurs par genre / qualité / source / groupe / fps pour construire des filtres (respecte les autres filtres de la requête)
@@ -659,6 +829,7 @@ router.get('/facets', rateLimiter, (req, res) => {
         categories: facet(filterChannels(req.query, ['category']), c => c.category, id => CAT_LABELS[id]),
         qualities: facet(filterChannels(req.query, ['quality']), chQuality)
             .sort((a, b) => QUALITY_RANK[b.id] - QUALITY_RANK[a.id]),
+        countries: facet(filterChannels(req.query, ['country']), c => c.countryCode || null, id => countryName(id)),
         sources: facet(filterChannels(req.query, ['source']), c => c.source),
         groups: facet(filterChannels(req.query, ['group']), c => c.group),
         fps: facet(filterChannels(req.query, ['fps']), c => (c.media && c.media.fps) || null)
@@ -681,6 +852,13 @@ router.get('/taxonomy', rateLimiter, (req, res) => {
     });
 });
 
+// Liste des pays disponibles (code ISO, nom français, nombre de chaînes) ; respecte les filtres de la requête
+router.get('/countries', rateLimiter, (req, res) => {
+    const list = facet(filterChannels(req.query, ['country']), c => c.countryCode || null, id => countryName(id));
+    list.sort((a, b) => String(a.label || 'zzz').localeCompare(String(b.label || 'zzz'), 'fr'));
+    res.json({ success: true, countries: list.map(x => ({ code: x.id, name: x.label || null, count: x.count })) });
+});
+
 router.get('/groups', rateLimiter, (req, res) => {
     const groups = {};
     for (const c of filterChannels(req.query)) groups[c.group] = (groups[c.group] || 0) + 1;
@@ -694,12 +872,17 @@ router.get('/stream/:id', rateLimiter, (req, res) => {
     if (ch.isAlive === false && req.query.force !== '1') {
         return res.status(410).json({ success: false, error: 'chaîne hors ligne', reason: ch.reason });
     }
+    const maxH = parseInt(req.query.maxHeight, 10) || 0, maxB = parseInt(req.query.maxBandwidth, 10) || 0;
     res.json({
         success: true, id: ch.id, name: ch.name, group: ch.group, logo: ch.logo,
         category: ch.category, quality: chQuality(ch),
+        countryCode: ch.countryCode || null, countryName: countryName(ch.countryCode),
         resolution: ch.media && ch.media.width && ch.media.height ? `${ch.media.width}x${ch.media.height}` : null,
         fps: (ch.media && ch.media.fps) || null,
-        streamUrl: buildProxyUrl(ch.url, ch.customHeaders),
+        levels: (ch.media && ch.media.levels) || [],
+        maxHeight: maxH || null, maxBandwidth: maxB || null,
+        // Avec maxHeight / maxBandwidth, le proxy retire du manifeste les variantes plus lourdes (utile selon l'appareil et la connexion)
+        streamUrl: buildProxyUrl(ch.url, ch.customHeaders, { maxHeight: maxH, maxBandwidth: maxB }),
         // URL d'origine : lisible directement par le navigateur (IP du client) si aucun en-tête spécial n'est requis
         // (le User-Agent seul n'empêche pas : le navigateur envoie déjà un UA de navigateur)
         directUrl: ['Referer', 'Origin', 'Cookie'].some(k => ch.customHeaders[k]) ? null : ch.url,
@@ -731,7 +914,11 @@ router.get('/proxy', rateLimiter, async (req, res) => {
     }
 
     try {
-        const result = await proxyFetch(target, customHeaders);
+        const opts = {};
+        const mh = parseInt(req.query.mh, 10), mb = parseInt(req.query.mb, 10);
+        if (mh > 0) opts.maxHeight = mh;
+        if (mb > 0) opts.maxBandwidth = mb;
+        const result = await proxyFetch(target, customHeaders, opts);
         res.setHeader('Content-Type', result.contentType);
         res.setHeader('Cache-Control', result.contentType.includes('mpegurl') ? 'no-cache' : 'public, max-age=30');
         res.send(result.body);
@@ -753,16 +940,17 @@ router.get('/stats', authAdmin, (req, res) => {
     const total = ALL_CHANNELS.length;
     const alive = ALL_CHANNELS.filter(c => c.isAlive === true).length;
     const dead = ALL_CHANNELS.filter(c => c.isAlive === false).length;
-    const bySource = {}, byGroup = {}, byCategory = {}, byQuality = {};
+    const bySource = {}, byGroup = {}, byCategory = {}, byQuality = {}, byCountry = {};
     for (const c of ALL_CHANNELS) {
         bySource[c.source] = (bySource[c.source] || 0) + 1;
         byGroup[c.group] = (byGroup[c.group] || 0) + 1;
         byCategory[c.category] = (byCategory[c.category] || 0) + 1;
+        byCountry[c.countryCode || '?'] = (byCountry[c.countryCode || '?'] || 0) + 1;
         const q = chQuality(c);
         byQuality[q] = (byQuality[q] || 0) + 1;
     }
     res.json({
-        success: true, total, alive, dead, bySource, byGroup, byCategory, byQuality,
+        success: true, total, alive, dead, bySource, byGroup, byCategory, byQuality, byCountry,
         verifyInProgress: VERIFY_IN_PROGRESS, proxyCacheSize: proxyCache.size, proxyCacheMB: +(cacheBytes / 1048576).toFixed(1),
         frProxy: !!proxyAgent, lastRefresh: PLAYLIST_LAST_REFRESH, lastVerify: VERIFY_LAST_RUN,
     });
@@ -808,4 +996,4 @@ async function initCache() {
 
 module.exports = router;
 module.exports.initCache = initCache;
-module.exports._test = { parseM3U, rewriteManifest, isPrivateIP, buildProxyUrl, categorize, qualityOf, heightFromTag, parseVariants, filterChannels, sortChannels, publicChannel, setChannels: l => { ALL_CHANNELS = l; } };
+module.exports._test = { filterMasterVariants, categoryFromTag, resolveCountry, countryName, parseM3U, rewriteManifest, isPrivateIP, buildProxyUrl, categorize, qualityOf, heightFromTag, parseVariants, filterChannels, sortChannels, publicChannel, setChannels: l => { ALL_CHANNELS = l; } };
