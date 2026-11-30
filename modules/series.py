@@ -1,6 +1,7 @@
 import requests
 from bs4 import BeautifulSoup
 import re
+import traceback
 import json
 from rapidfuzz import fuzz
 
@@ -87,6 +88,7 @@ def quick_search_series(query, limit=10):
         results.sort(key=lambda x: x['season_number'] if x['season_number'] else 999)
         return results[:limit]
     except Exception as e:
+        print(f"[series] erreur: {e}\n{traceback.format_exc()}")
         return {"error": str(e)}
 
 def extract_top_series(page_num=1):
@@ -177,6 +179,7 @@ def extract_top_series(page_num=1):
         return series_list
 
     except Exception as e:
+        print(f"[series] erreur: {e}\n{traceback.format_exc()}")
         return {"error": str(e)}
 
 def extract_season_complete(season_url):
@@ -419,6 +422,7 @@ def extract_season_complete(season_url):
         return season_info
 
     except Exception as e:
+        print(f"[series] erreur: {e}\n{traceback.format_exc()}")
         return {"error": str(e)}
 
 def extract_series_complete(query, max_seasons=5):
@@ -462,4 +466,5 @@ def extract_series_complete(query, max_seasons=5):
             "seasons": all_seasons_data
         }
     except Exception as e:
+        print(f"[series] erreur: {e}\n{traceback.format_exc()}")
         return {"error": str(e)}
