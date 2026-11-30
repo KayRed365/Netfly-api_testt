@@ -7,12 +7,20 @@ services:
     branch: main
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app --workers 2 --threads 4 --timeout 120
+    healthCheckPath: /ready
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.0
+      # Secrets : à saisir dans le tableau de bord Render, jamais dans ce fichier
       - key: API_KEY
-        value: netfly$404#581919
+        sync: false
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
       - key: RATE_LIMIT
         value: 100 per hour
       - key: FLASK_ENV
         value: production
+      - key: PYTHONUNBUFFERED
+        value: "1"
