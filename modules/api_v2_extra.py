@@ -46,7 +46,7 @@ def title_extra(token):
         return jsonify({"error": "introuvable"}), 404
 
     try:
-        data = imdb_details.fetch(reference["imdb_id"], _lang())
+        data = imdb_details.fetch(reference["imdb_id"], _lang(), reference.get("kind"))
     except Exception:
         log.exception("details enrichis indisponibles")
         data = {}
