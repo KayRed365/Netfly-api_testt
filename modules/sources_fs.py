@@ -7,7 +7,7 @@ synopsis. On lui demande seulement : « pour cette fiche IMDb, as-tu des liens ?
 Correctif important : le domaine est devenu configurable. french-stream.one
 répond 301 vers french-stream.net, et une redirection transforme un POST en GET,
 ce qui vidait la recherche et provoquait « Série non trouvée » sur toutes les
-fiches série. Vérifié le 2026-12-01 : en .net, la recherche POST renvoie bien les
+fiches. Vérifié le 2026-12-01 : en .net, la recherche POST renvoie bien les
 résultats attendus.
 """
 
@@ -193,6 +193,7 @@ def match(imdb_card, limit=12):
 
 
 _NEWSID_RE = re.compile(r"data-newsid=\"(\d+)\"")
+_SERIE_ID_RE = re.compile(r"/(\d+)-")
 
 
 def players(page_url, timeout=15):
@@ -232,4 +233,82 @@ def players(page_url, timeout=15):
                     "url": url,
                 }
             )
+    return out
+
+
+def _serie_id(season_url, page_text=None):
+    """Identifiant interne du site pour une page saison."""
+    found = _SERIE_ID_RE.search(season_url)
+    if found:
+        return found.group(1)
+    if page_text:
+        found = _NEWSID_RE.search(page_text)
+        if found:
+            return found.group(1)
+    return None
+
+
+def episode_players(season_url, timeout=15):
+    """Lecteurs épisode par épisode pour une page saison.
+
+    /engine/ajax/episodes_api.php?id=<serie_id> renvoie un JSON groupé par
+    version (vf, vostfr, vo) puis par numéro d'épisode puis par hébergeur.
+    Retourne [{episode, lang, hoster, url}], trié par numéro d'épisode.
+
+    C'est ce qui manquait pour rendre les séries jouables : la fiche ne savait
+    que « cette saison existe chez la source », sans jamais descendre au niveau
+    de l'épisode.
+    """
+    identifier = _serie_id(season_url)
+    if not identifier:
+        try:
+            page = requests.get(season_url, headers=HEADERS, timeout=timeout)
+            page.raise_for_status()
+            identifier = _serie_id(season_url, page.text)
+        except Exception:
+            log.exception("page saison illisible : %s", season_url)
+            return []
+    if not identifier:
+        return []
+
+    try:
+        api = requests.get(
+            BASE_URL + "/engine/ajax/episodes_api.php",
+            params={"id": identifier},
+            headers={
+                **HEADERS,
+                "Accept": "application/json, text/javascript, */*; q=0.01",
+                "X-Requested-With": "XMLHttpRequest",
+            },
+            timeout=timeout,
+        )
+        api.raise_for_status()
+        payload = api.json()
+    except Exception:
+        log.exception("episodes_api en échec pour %s", season_url)
+        return []
+
+    labels = {"vf": "VF", "vostfr": "VOSTFR", "vo": "VO", "vff": "VFF", "vfq": "VFQ"}
+    out = []
+    for version, episodes in (payload or {}).items():
+        if version == "info" or not isinstance(episodes, dict):
+            continue
+        lang = labels.get(str(version).lower(), str(version).upper())
+        for number, hosters in episodes.items():
+            if not str(number).isdigit() or not isinstance(hosters, dict):
+                continue
+            for hoster, url in hosters.items():
+                if not url or not isinstance(url, str):
+                    continue
+                out.append(
+                    {
+                        "provider": "french-stream",
+                        "episode": int(number),
+                        "lang": lang,
+                        "hoster": str(hoster).capitalize(),
+                        "url": url,
+                    }
+                )
+
+    out.sort(key=lambda item: (item["episode"], item["lang"], item["hoster"]))
     return out
