@@ -1,7 +1,8 @@
 """
 Details enrichis d'une fiche IMDb : recompenses, classement, anecdotes,
 repliques, box-office, specifications techniques, mots-cles et titres
-similaires.
+similaires. Pour les series : createurs, chaine ou plateforme, statut,
+annees de diffusion, episode le mieux note, prochain episode, note par saison.
 
 Pourquoi un module separe de imdb_core
 --------------------------------------
@@ -10,6 +11,10 @@ Title.meterRanking). Une requete GraphQL est tout ou rien : un seul champ
 refuse fait echouer la requete entiere. On envoie donc un petit bloc par
 theme, en parallele. Un bloc qui echoue est simplement absent ; la fiche reste
 complete. L'interface masque les sections vides.
+
+Les infos propres aux series viennent de TVmaze (gratuit, sans cle, trouve par
+l'ID IMDb) : IMDb n'a presque jamais de box-office pour une serie, et TVmaze
+connait la chaine, le statut, le prochain episode et la note de chaque episode.
 
 Cache : 7 jours.
 """
@@ -29,6 +34,7 @@ log = logging.getLogger("netfly.imdb.details")
 
 GRAPHQL_URL = "https://caching.graphql.imdb.com/"
 GTX = "https://translate.googleapis.com/translate_a/single"
+TVMAZE = "https://api.tvmaze.com"
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -50,6 +56,13 @@ _FR_HINT = re.compile(
 )
 
 _CURRENCY = {"USD": "$", "EUR": "\u20ac", "GBP": "\u00a3"}
+
+_STATUS_FR = {
+    "Running": "En cours",
+    "Ended": "Terminée",
+    "To Be Determined": "Avenir incertain",
+    "In Development": "En développement",
+}
 
 
 _BLOCKS = {
@@ -87,7 +100,32 @@ _BLOCKS = {
     "keywords": """
       keywords(first: 12) { edges { node { text } } }
     """,
+    "creators": """
+      principalCredits {
+        category { id }
+        credits { name { id nameText { text } primaryImage { url } } }
+      }
+    """,
+    # Bloc riche : synopsis, genres et duree pour remplir le dos des cartes.
     "similar": """
+      moreLikeThisTitles(first: 14) {
+        edges {
+          node {
+            id
+            titleText { text }
+            titleType { id }
+            releaseYear { year }
+            ratingsSummary { aggregateRating }
+            primaryImage { url }
+            plot { plotText { plainText } }
+            genres { genres { text } }
+            runtime { seconds }
+          }
+        }
+      }
+    """,
+    # Bloc minimal de secours si IMDb refuse un champ du bloc riche.
+    "similar_lite": """
       moreLikeThisTitles(first: 14) {
         edges {
           node {
@@ -170,6 +208,10 @@ def _translate(texts, lang):
             return text
 
     return list(_POOL.map(one, texts))
+
+
+def _strip_html(text):
+    return re.sub(r"<[^>]+>", "", text or "").strip()
 
 
 def _parse_awards(node):
@@ -271,6 +313,29 @@ def _parse_keywords(node):
     return {"keywords": words[:10]} if words else {}
 
 
+def _parse_creators(node):
+    people = []
+    for group in node.get("principalCredits") or []:
+        if ((group.get("category") or {}).get("id")) not in ("creator", "director"):
+            continue
+        role = "Création" if (group.get("category") or {}).get("id") == "creator" else "Réalisation"
+        for credit in group.get("credits") or []:
+            name = credit.get("name") or {}
+            text = (name.get("nameText") or {}).get("text")
+            if not text:
+                continue
+            people.append(
+                {
+                    "name": text,
+                    "role": role,
+                    "photo": imdb_core.poster_set((name.get("primaryImage") or {}).get("url")).get("card")
+                    if (name.get("primaryImage") or {}).get("url")
+                    else None,
+                }
+            )
+    return {"creators": people[:4]} if people else {}
+
+
 def _parse_similar(node):
     cards = []
     for item in _edges(node, "moreLikeThisTitles"):
@@ -279,6 +344,7 @@ def _parse_similar(node):
         image = ((item.get("primaryImage") or {}).get("url"))
         if not imdb_id or not title or not image:
             continue
+        seconds = ((item.get("runtime") or {}).get("seconds"))
         cards.append(
             {
                 "imdb_id": imdb_id,
@@ -287,6 +353,9 @@ def _parse_similar(node):
                 "year": ((item.get("releaseYear") or {}).get("year")),
                 "rating": ((item.get("ratingsSummary") or {}).get("aggregateRating")),
                 "poster": imdb_core.poster_set(image),
+                "overview": (((item.get("plot") or {}).get("plotText") or {}).get("plainText")) or None,
+                "genres": [g.get("text") for g in ((item.get("genres") or {}).get("genres") or []) if g.get("text")][:3],
+                "runtime": int(seconds // 60) if seconds else None,
             }
         )
     return {"similar": cards[:12]} if cards else {}
@@ -300,13 +369,95 @@ _PARSERS = {
     "boxoffice": _parse_boxoffice,
     "specs": _parse_specs,
     "keywords": _parse_keywords,
+    "creators": _parse_creators,
     "similar": _parse_similar,
+    "similar_lite": _parse_similar,
 }
 
 
-def fetch(imdb_id, lang="fr"):
+def _tvmaze_series(imdb_id):
+    """Infos propres aux series, depuis TVmaze. {} si inconnue."""
+    try:
+        show = requests.get(
+            TVMAZE + "/lookup/shows",
+            params={"imdb": imdb_id},
+            headers={"User-Agent": UA},
+            timeout=8,
+            allow_redirects=True,
+        )
+        if show.status_code != 200:
+            return {}
+        show = show.json() or {}
+        sid = show.get("id")
+        if not sid:
+            return {}
+        episodes = requests.get(
+            "{}/shows/{}/episodes".format(TVMAZE, sid),
+            params={"specials": 0},
+            headers={"User-Agent": UA},
+            timeout=8,
+        )
+        episodes = episodes.json() if episodes.status_code == 200 else []
+    except Exception as error:
+        log.info("TVmaze indisponible (%s) : %s", imdb_id, error)
+        return {}
+
+    network = (show.get("network") or {}).get("name") or (show.get("webChannel") or {}).get("name")
+    out = {
+        "network": network,
+        "status": _STATUS_FR.get(show.get("status"), show.get("status")),
+        "running": show.get("status") == "Running",
+        "premiered": show.get("premiered"),
+        "ended": show.get("ended"),
+        "official_site": None,  # jamais renvoye au client : lien externe
+    }
+
+    today = time.strftime("%Y-%m-%d")
+    aired = [e for e in episodes if e.get("airdate") and e["airdate"] <= today]
+    upcoming = sorted(
+        (e for e in episodes if e.get("airdate") and e["airdate"] > today),
+        key=lambda e: e["airdate"],
+    )
+    out["episodes_total"] = len(episodes) or None
+    out["episodes_aired"] = len(aired) or None
+
+    rated = [e for e in aired if ((e.get("rating") or {}).get("average"))]
+    if rated:
+        best = max(rated, key=lambda e: e["rating"]["average"])
+        out["top_episode"] = {
+            "season": best.get("season"),
+            "episode": best.get("number"),
+            "title": best.get("name"),
+            "rating": best["rating"]["average"],
+            "still": ((best.get("image") or {}).get("original")),
+        }
+        per_season = {}
+        for e in rated:
+            per_season.setdefault(e.get("season"), []).append(e["rating"]["average"])
+        out["season_ratings"] = [
+            {"season": s, "rating": round(sum(v) / len(v), 1), "count": len(v)}
+            for s, v in sorted(per_season.items())
+            if s
+        ]
+
+    if upcoming:
+        nxt = upcoming[0]
+        out["next_episode"] = {
+            "season": nxt.get("season"),
+            "episode": nxt.get("number"),
+            "title": nxt.get("name"),
+            "airdate": nxt.get("airdate"),
+            "overview": _strip_html(nxt.get("summary")) or None,
+        }
+
+    out.pop("official_site", None)
+    out = {k: v for k, v in out.items() if v not in (None, [], "")}
+    return {"series": out} if out else {}
+
+
+def fetch(imdb_id, lang="fr", kind=None):
     """Details enrichis d'un titre. Jamais d'exception : au pire {}."""
-    key = "{}|{}".format(imdb_id, lang)
+    key = "{}|{}|{}".format(imdb_id, lang, kind or "")
     now = time.time()
     with _LOCK:
         hit = _CACHE.get(key)
@@ -316,16 +467,28 @@ def fetch(imdb_id, lang="fr"):
     def run(name):
         node = _post(imdb_id, _BLOCKS[name], lang)
         if not node:
-            return {}
+            return name, {}
         try:
-            return _PARSERS[name](node)
+            return name, _PARSERS[name](node)
         except Exception as error:
             log.info("analyse du bloc %s impossible (%s) : %s", name, imdb_id, error)
-            return {}
+            return name, {}
+
+    jobs = [_POOL.submit(run, name) for name in _BLOCKS]
+    series_job = _POOL.submit(_tvmaze_series, imdb_id) if kind != "movie" else None
 
     result = {}
-    for piece in _POOL.map(run, list(_BLOCKS)):
-        result.update(piece or {})
+    lite = {}
+    for job in jobs:
+        name, piece = job.result()
+        if name == "similar_lite":
+            lite = piece or {}
+        else:
+            result.update(piece or {})
+    if not result.get("similar") and lite.get("similar"):
+        result["similar"] = lite["similar"]
+    if series_job is not None:
+        result.update(series_job.result() or {})
 
     if lang != "en":
         if result.get("trivia"):
@@ -336,6 +499,19 @@ def fetch(imdb_id, lang="fr"):
             texts = _translate([q["text"] for q in result["quotes"]], lang)
             for quote, text in zip(result["quotes"], texts):
                 quote["text"] = text
+        similar = [c for c in result.get("similar") or [] if c.get("overview")]
+        if similar:
+            texts = _translate([c["overview"] for c in similar], lang)
+            for card, text in zip(similar, texts):
+                card["overview"] = text
+        nxt = ((result.get("series") or {}).get("next_episode") or {})
+        if nxt.get("overview"):
+            nxt["overview"] = _translate([nxt["overview"]], lang)[0]
+        if nxt.get("title"):
+            nxt["title"] = _translate([nxt["title"]], lang)[0]
+        top = ((result.get("series") or {}).get("top_episode") or {})
+        if top.get("title"):
+            top["title"] = _translate([top["title"]], lang)[0]
 
     # Un resultat totalement vide (IMDb indisponible) n'est garde que 10 min.
     ttl = TTL if result else 600
