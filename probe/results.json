@@ -1,0 +1,1295 @@
+{
+ "Interstellar (film)": {
+  "metascore": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": {\"metascore\": {\"score\": 74, \"reviewCount\": 46}}}"
+  },
+  "awards": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": {\"wins\": 1, \"nominations\": 4, \"award\": {\"text\": \"Oscar\"}}}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": {\"rank\": 17}, \"voteCount\": 2640884, \"aggregateRating\": 8.7}}"
+  },
+  "quotes_filtered": {
+   "count": 108,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 108, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Cooper\"}], \"text\": \"We used to look up at the sky and wonder at our place in the stars. Now we just look down, and worry about our place in the dirt.\"}]}}, {\"node\": {\"lines\""
+  },
+  "quotes_all": {
+   "count": 113,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 113, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Cooper\"}], \"text\": \"We used to look up at the sky and wonder at our place in the stars. Now we just look down, and worry about our place in the dirt.\"}]}}, {\"node\": {\"lines\""
+  },
+  "trivia_filtered": {
+   "count": 133,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 133, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Early in pre-production, Dr. Kip Thorne laid down two guidelines to strictly follow: nothing would violate established physical laws, and that all the wild speculations would spring from scie"
+  },
+  "trivia_all": {
+   "count": 172,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 172, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Early in pre-production, Dr. Kip Thorne laid down two guidelines to strictly follow: nothing would violate established physical laws, and that all the wild speculations would spring from scie"
+  },
+  "taglines": {
+   "count": 6,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 6, \"edges\": [{\"node\": {\"text\": \"Mankind was born on Earth. It was never meant to die here.\"}}, {\"node\": {\"text\": \"The end of Earth will not be the end of us.\"}}, {\"node\": {\"text\": \"Go further.\"}}]}}"
+  },
+  "goofs": {
+   "count": 71,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 71, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Two characters sustain a fall from an ice plateau, on a steep ice ramp, onto a shadowy ice platform. A moment later, a panoramic shot shows them fighting on a very different place.\"}}}, {\"node\""
+  },
+  "budget": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": {\"budget\": {\"amount\": 165000000, \"currency\": \"USD\"}}}"
+  },
+  "gross_world": {
+   "count": {
+    "amount": 782358441,
+    "currency": "USD"
+   },
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": {\"total\": {\"amount\": 782358441, \"currency\": \"USD\"}}}"
+  },
+  "gross_dom": {
+   "count": {
+    "amount": 203227580,
+    "currency": "USD"
+   },
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": {\"total\": {\"amount\": 203227580, \"currency\": \"USD\"}}}"
+  },
+  "opening": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": {\"gross\": {\"total\": {\"amount\": 47510360, \"currency\": \"USD\"}}}}"
+  },
+  "soundtrack": {
+   "count": 5,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": [{\"node\": {\"text\": \"Do Not Go Gentle Into that Good Night\"}}, {\"node\": {\"text\": \"A Place Among the Stars\"}}, {\"node\": {\"text\": \"No Time for Caution\"}}, {\"node\": {\"text\": \"What Happens Now?\"}}, {\"node\": {\"text\": \"Atmospheric Entry\"}}]}}"
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt3420836\", \"titleText\": {\"text\": \"Interstellar\"}}}}, {\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt3578996\", \"titleText\": {\"text"
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"Tous publics\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"13\", \"country\": {\"id\": \"AR\"}}}, {\"node\": {\"rating\": \"M\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"12\", \"country\": {\"id\": \"AT\"}}}, {\"node\": {\"rating\": \"10\", \"coun"
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Aucun\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Faible\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, \""
+  },
+  "popularity": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": {\"currentRank\": 94, \"rankChange\": {\"changeDirection\": \"DOWN\", \"difference\": 17}}}"
+  },
+  "user_reviews": {
+   "count": 7556,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 7556, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"7 years later\"}, \"authorRating\": 10}}, {\"node\": {\"summary\": {\"originalText\": \"I waited 5 years to watch it again\"}, \"authorRating\": 10}}]}}"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [
+   "erreur: HTTPSConnectionPool(host='query.wikidata.org', port=443): Read timed out. (read timeout=30)"
+  ]
+ },
+ "Like Mike (film)": {
+  "metascore": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": {\"metascore\": {\"score\": 47, \"reviewCount\": 27}}}"
+  },
+  "awards": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": null}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": null, \"voteCount\": 24963, \"aggregateRating\": 5.5}}"
+  },
+  "quotes_filtered": {
+   "count": 16,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 16, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Tracey Reynolds\"}], \"text\": \"Calvin, I think you should stick to basketball. You know why? You can't rap!\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Coach Wagne"
+  },
+  "quotes_all": {
+   "count": 16,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 16, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Tracey Reynolds\"}], \"text\": \"Calvin, I think you should stick to basketball. You know why? You can't rap!\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Coach Wagne"
+  },
+  "trivia_filtered": {
+   "count": 21,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 21, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Tracey Reynolds' mansion was formerly owned by Orlando Magic shooting guard, Tracy McGrady.\"}}}, {\"node\": {\"text\": {\"plainText\": \"Exterior shots of the Los Angeles Knights' home arena show the"
+  },
+  "trivia_all": {
+   "count": 23,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 23, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Tracey Reynolds' mansion was formerly owned by Orlando Magic shooting guard, Tracy McGrady.\"}}}, {\"node\": {\"text\": {\"plainText\": \"Exterior shots of the Los Angeles Knights' home arena show the"
+  },
+  "taglines": {
+   "count": 2,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 2, \"edges\": [{\"node\": {\"text\": \"Only real ballers watch this movie.\"}}, {\"node\": {\"text\": \"Think like Mike, Achieve like Mike, Be Like Mike.\"}}]}}"
+  },
+  "goofs": {
+   "count": 11,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 11, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"When Clavin wins the contest his ticket says seat 2 when he is sitting in seat 1.\"}}}, {\"node\": {\"text\": {\"plainText\": \"A huge Milwaukee Bucks sign reveals that the Raptors/Knights game was pla"
+  },
+  "budget": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": {\"budget\": {\"amount\": 30000000, \"currency\": \"USD\"}}}"
+  },
+  "gross_world": {
+   "count": {
+    "amount": 62274780,
+    "currency": "USD"
+   },
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": {\"total\": {\"amount\": 62274780, \"currency\": \"USD\"}}}"
+  },
+  "gross_dom": {
+   "count": {
+    "amount": 51432760,
+    "currency": "USD"
+   },
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": {\"total\": {\"amount\": 51432760, \"currency\": \"USD\"}}}"
+  },
+  "opening": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": {\"gross\": {\"total\": {\"amount\": 12179420, \"currency\": \"USD\"}}}}"
+  },
+  "soundtrack": {
+   "count": 5,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": [{\"node\": {\"text\": \"Hoop It Up\"}}, {\"node\": {\"text\": \"Radio Athletico\"}}, {\"node\": {\"text\": \"Feel the Beat\"}}, {\"node\": {\"text\": \"NBA 2K2\"}}, {\"node\": {\"text\": \"Fired Up\"}}]}}"
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Edited into\"}, \"associatedTitle\": {\"id\": \"tt35129372\", \"titleText\": {\"text\": \"Ben from Baltimore\"}}}}, {\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt7322018\", \"titleText\":"
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"Tous publics\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"Atp\", \"country\": {\"id\": \"AR\"}}}, {\"node\": {\"rating\": \"G\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"0\", \"country\": {\"id\": \"AT\"}}}, {\"node\": {\"rating\": \"Livre\", \"c"
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Aucun\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Aucun\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, \"s"
+  },
+  "popularity": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": null}"
+  },
+  "user_reviews": {
+   "count": 83,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 83, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"Not Bad For Its Type\"}, \"authorRating\": 6}}, {\"node\": {\"summary\": {\"originalText\": \"Pulling the old Teen Wolf trick\"}, \"authorRating\": 5}}]}}"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [
+   "Rotten Tomatoes=5.6/10",
+   "Metacritic=47/100",
+   "Rotten Tomatoes=57%"
+  ]
+ },
+ "Breaking Bad": {
+  "metascore": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": null}"
+  },
+  "awards": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": {\"wins\": 16, \"nominations\": 42, \"award\": {\"text\": \"Primetime Emmy\"}}}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": {\"rank\": 1}, \"voteCount\": 2710828, \"aggregateRating\": 9.5}}"
+  },
+  "quotes_filtered": {
+   "count": 25,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 25, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Walter White\"}], \"text\": \"Who are you talking to right now? Who is it you think you see? Do you know how much I make a year? I mean, even if I told you, you wouldn't believe "
+  },
+  "quotes_all": {
+   "count": 26,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 26, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Walter White\"}], \"text\": \"Who are you talking to right now? Who is it you think you see? Do you know how much I make a year? I mean, even if I told you, you wouldn't believe "
+  },
+  "trivia_filtered": {
+   "count": 117,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 117, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Jesse Pinkman was originally slated to be written out by the 9th episode. During the hiatus caused by the writers' strike, creator Vince Gilligan, impressed by Aaron Paul's portrayal of Jesse"
+  },
+  "trivia_all": {
+   "count": 145,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 145, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Jesse Pinkman was originally slated to be written out by the 9th episode. During the hiatus caused by the writers' strike, creator Vince Gilligan, impressed by Aaron Paul's portrayal of Jesse"
+  },
+  "taglines": {
+   "count": 13,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 13, \"edges\": [{\"node\": {\"text\": \"In the no-holds-barred world of Walt White, the end justifies the extreme. (season 2)\"}}, {\"node\": {\"text\": \"Unstable. Volatile. Dangerous. And That's Just The Chemistry. (season 3)\"}}, {\"node\": {\"text\": "
+  },
+  "goofs": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 10, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"In the opening credits, letters in the names of the cast and crew are highlighted in green to represent chemical element symbols. However, the \\\"Ch\\\" in Michael Slovis' name was highlighted in "
+  },
+  "budget": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": null}"
+  },
+  "gross_world": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "gross_dom": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "opening": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": null}"
+  },
+  "soundtrack": {
+   "count": 5,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": [{\"node\": {\"text\": \"Dead Fingers Talking\"}}, {\"node\": {\"text\": \"The Ecstasy Of Gold (The Good The Bad And The Ugly)\"}}, {\"node\": {\"text\": \"Breaking Bad Main Title Theme\"}}, {\"node\": {\"text\": \"Fallacies\"}}, {\"node\": {\"text\": \"Fallacies\""
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Edited into\"}, \"associatedTitle\": {\"id\": \"tt3302110\", \"titleText\": {\"text\": \"Breaking Bad/Walking Dead Mash-Up\"}}}}, {\"node\": {\"category\": {\"text\": \"Edited into\"}, \"associatedTitle\": {\"id\": \"tt30207787"
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"Tous publics\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"18\", \"country\": {\"id\": \"AR\"}}}, {\"node\": {\"rating\": \"MA15+\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"16\", \"country\": {\"id\": \"BR\"}}}, {\"node\": {\"rating\": \"14\", \""
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Modéré\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Élevé\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, \""
+  },
+  "popularity": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": {\"currentRank\": 28, \"rankChange\": {\"changeDirection\": \"DOWN\", \"difference\": 3}}}"
+  },
+  "user_reviews": {
+   "count": 6793,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 6793, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"It's ok I guess\"}, \"authorRating\": 10}}, {\"node\": {\"summary\": {\"originalText\": \"Really Great\"}, \"authorRating\": 10}}]}}"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [],
+  "wikidata_saisons": [
+   "saison 1 de Breaking Bad: Metacritic=100",
+   "saison 2 de Breaking Bad: Metacritic=85",
+   "saison 3 de Breaking Bad: Metacritic=89",
+   "saison 4 de Breaking Bad: Metacritic=96",
+   "saison 5 de Breaking Bad: Metacritic=99"
+  ],
+  "episodes": {
+   "episodes_listes": 62,
+   "top5": [
+    {
+     "episode": "tt1683088",
+     "titre": "Face Off",
+     "note": 9.8,
+     "quotes": 6,
+     "trivia": 17,
+     "err": null
+    },
+    {
+     "episode": "tt2301455",
+     "titre": "Felina",
+     "note": 9.8,
+     "quotes": 11,
+     "trivia": 27,
+     "err": null
+    },
+    {
+     "episode": "tt1615553",
+     "titre": "Full Measure",
+     "note": 9.7,
+     "quotes": 6,
+     "trivia": 11,
+     "err": null
+    },
+    {
+     "episode": "tt1683086",
+     "titre": "Crawl Space",
+     "note": 9.7,
+     "quotes": 11,
+     "trivia": 17,
+     "err": null
+    },
+    {
+     "episode": "tt2301449",
+     "titre": "To'hajiilee",
+     "note": 9.7,
+     "quotes": 7,
+     "trivia": 16,
+     "err": null
+    }
+   ]
+  }
+ },
+ "Game of Thrones": {
+  "metascore": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": null}"
+  },
+  "awards": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": {\"wins\": 59, \"nominations\": 102, \"award\": {\"text\": \"Primetime Emmy\"}}}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": {\"rank\": 13}, \"voteCount\": 2688788, \"aggregateRating\": 9.2}}"
+  },
+  "quotes_filtered": {
+   "count": 36,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 36, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Tywin Lannister\"}], \"text\": \"Any man who must say \\\"I am the king\\\" is no true king.\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Tywin Lannister\"}], \"text\": \"A l"
+  },
+  "quotes_all": {
+   "count": 37,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 37, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Tywin Lannister\"}], \"text\": \"Any man who must say \\\"I am the king\\\" is no true king.\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Tywin Lannister\"}], \"text\": \"A l"
+  },
+  "trivia_filtered": {
+   "count": 231,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 231, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Jack Gleeson (Joffrey Baratheon) received a letter from author George R.R. Martin after the show aired, stating: \\\"Congratulations on your marvelous performance. Everyone hates you!\\\"\"}}}, {\""
+  },
+  "trivia_all": {
+   "count": 244,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 244, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"After filming his death scene, Sean Bean played soccer with his replica head.\"}}}, {\"node\": {\"text\": {\"plainText\": \"Jack Gleeson (Joffrey Baratheon) received a letter from author George R.R. "
+  },
+  "taglines": {
+   "count": 17,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 17, \"edges\": [{\"node\": {\"text\": \"Winter is coming.\"}}, {\"node\": {\"text\": \"When you play the game of thrones, you win or you die.\"}}, {\"node\": {\"text\": \"You win or you die.\"}}]}}"
+  },
+  "goofs": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 0, \"edges\": []}}"
+  },
+  "budget": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": null}"
+  },
+  "gross_world": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "gross_dom": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "opening": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": null}"
+  },
+  "soundtrack": {
+   "count": 2,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": [{\"node\": {\"text\": \"Main Title\"}}, {\"node\": {\"text\": \"Power is Power\"}}]}}"
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt1965761\", \"titleText\": {\"text\": \"Critics' Choice Nominees: Drama\"}}}}, {\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt2125640\", "
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"12\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"18\", \"country\": {\"id\": \"AR\"}}}, {\"node\": {\"rating\": \"R18+\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"MA15+\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"18TC\", \"countr"
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Élevé\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Élevé\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, \"s"
+  },
+  "popularity": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": {\"currentRank\": 21, \"rankChange\": {\"changeDirection\": \"UP\", \"difference\": 1}}}"
+  },
+  "user_reviews": {
+   "count": 6798,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 6798, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"Seasons 1-6: outstanding. 7: daft but good. 8: disappointing\"}, \"authorRating\": 8}}, {\"node\": {\"summary\": {\"originalText\": \"It could have been the best TV series ever made...\"}, \"auth"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [
+   "Rotten Tomatoes=89%",
+   "Metacritic=80/100",
+   "Internet Movie Database=9.5/10"
+  ],
+  "wikidata_saisons": [],
+  "episodes": {
+   "episodes_listes": 73,
+   "top5": [
+    {
+     "episode": "tt2178784",
+     "titre": "The Rains of Castamere",
+     "note": 9.9,
+     "quotes": 24,
+     "trivia": 24,
+     "err": null
+    },
+    {
+     "episode": "tt4283088",
+     "titre": "Battle of the Bastards",
+     "note": 9.9,
+     "quotes": 18,
+     "trivia": 85,
+     "err": null
+    },
+    {
+     "episode": "tt4283094",
+     "titre": "The Winds of Winter",
+     "note": 9.9,
+     "quotes": 25,
+     "trivia": 128,
+     "err": null
+    },
+    {
+     "episode": "tt3866850",
+     "titre": "Hardhome",
+     "note": 9.8,
+     "quotes": 17,
+     "trivia": 64,
+     "err": null
+    },
+    {
+     "episode": "tt2084342",
+     "titre": "Blackwater",
+     "note": 9.7,
+     "quotes": 25,
+     "trivia": 41,
+     "err": null
+    }
+   ]
+  }
+ },
+ "Stranger Things": {
+  "metascore": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": null}"
+  },
+  "awards": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": {\"wins\": 13, \"nominations\": 51, \"award\": {\"text\": \"Primetime Emmy\"}}}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": {\"rank\": 186}, \"voteCount\": 1758785, \"aggregateRating\": 8.6}}"
+  },
+  "quotes_filtered": {
+   "count": 6,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 6, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Eleven\"}], \"text\": \"Friends don't lie.\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Multiple characters\"}], \"text\": \"Mouth breather.\"}]}}, {\"node\": {\"lines\": [{\"ch"
+  },
+  "quotes_all": {
+   "count": 6,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 6, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Eleven\"}], \"text\": \"Friends don't lie.\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Multiple characters\"}], \"text\": \"Mouth breather.\"}]}}, {\"node\": {\"lines\": [{\"ch"
+  },
+  "trivia_filtered": {
+   "count": 221,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 221, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Steve Perry, former lead vocalist for Journey, has said that the Stranger Things season 4 remix of Journey's 1980s smash hit Separate Ways (Worlds Apart) was done pretty much the way he origi"
+  },
+  "trivia_all": {
+   "count": 284,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 284, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"Steve Perry, former lead vocalist for Journey, has said that the Stranger Things season 4 remix of Journey's 1980s smash hit Separate Ways (Worlds Apart) was done pretty much the way he origi"
+  },
+  "taglines": {
+   "count": 9,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 9, \"edges\": [{\"node\": {\"text\": \"The world is turning upside down. (Season 1)\"}}, {\"node\": {\"text\": \"It only gets stranger... (Season 2)\"}}, {\"node\": {\"text\": \"One summer can change everything. (Season 3)\"}}]}}"
+  },
+  "goofs": {
+   "count": 19,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 19, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"During a number of episodes, people are seen 'interrupting' someone talking on a two way radio or CB - that is, one person is talking/transmitting, and another person transmits to interrupt the"
+  },
+  "budget": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": null}"
+  },
+  "gross_world": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "gross_dom": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "opening": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": null}"
+  },
+  "soundtrack": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": [{\"node\": {\"text\": \"Stranger Things\"}}]}}"
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt10167828\", \"titleText\": {\"text\": \"Stranger Things (2016) Ending Explained + Season 2 Clues\"}}}}, {\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTi"
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"16\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"16\", \"country\": {\"id\": \"AR\"}}}, {\"node\": {\"rating\": \"M\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"MA15+\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"16\", \"country\": {"
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Faible\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Élevé\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, \""
+  },
+  "popularity": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": {\"currentRank\": 50, \"rankChange\": {\"changeDirection\": \"UP\", \"difference\": 6}}}"
+  },
+  "user_reviews": {
+   "count": 5921,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 5921, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"Fun Show\"}, \"authorRating\": 9}}, {\"node\": {\"summary\": {\"originalText\": \"Never judge a book by its cover.\"}, \"authorRating\": 8}}]}}"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [],
+  "wikidata_saisons": [
+   "saison 4 de Stranger Things: Metacritic=69/100"
+  ],
+  "episodes": {
+   "episodes_listes": 42,
+   "top5": [
+    {
+     "episode": "tt11172022",
+     "titre": "Chapter Seven: The Massacre at Hawkins Lab",
+     "note": 9.6,
+     "quotes": 14,
+     "trivia": 20,
+     "err": null
+    },
+    {
+     "episode": "tt11171978",
+     "titre": "Chapter Four: Dear Billy",
+     "note": 9.5,
+     "quotes": 18,
+     "trivia": 35,
+     "err": null
+    },
+    {
+     "episode": "tt4593138",
+     "titre": "Chapter Eight: The Upside Down",
+     "note": 9.3,
+     "quotes": 11,
+     "trivia": 20,
+     "err": null
+    },
+    {
+     "episode": "tt6020876",
+     "titre": "Chapter Nine: The Gate",
+     "note": 9.3,
+     "quotes": 15,
+     "trivia": 21,
+     "err": null
+    },
+    {
+     "episode": "tt7911942",
+     "titre": "Chapter Eight: The Battle of Starcourt",
+     "note": 9.3,
+     "quotes": 7,
+     "trivia": 22,
+     "err": null
+    }
+   ]
+  }
+ },
+ "Outlander": {
+  "metascore": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": null}"
+  },
+  "awards": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": {\"wins\": 0, \"nominations\": 4, \"award\": {\"text\": \"Primetime Emmy\"}}}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": {\"rank\": 553}, \"voteCount\": 206448, \"aggregateRating\": 8.3}}"
+  },
+  "quotes_filtered": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 0, \"edges\": []}}"
+  },
+  "quotes_all": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 0, \"edges\": []}}"
+  },
+  "trivia_filtered": {
+   "count": 43,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 43, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"According to Ronald D. Moore (the TV Series developer), his crew decided to keep the Gaelic words instead of translating them to English. This maintained the first person narrative by showing "
+  },
+  "trivia_all": {
+   "count": 49,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 49, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"According to Ronald D. Moore (the TV Series developer), his crew decided to keep the Gaelic words instead of translating them to English. This maintained the first person narrative by showing "
+  },
+  "taglines": {
+   "count": 9,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 9, \"edges\": [{\"node\": {\"text\": \"What if your future was the past? (Season 1)\"}}, {\"node\": {\"text\": \"The etiquette of war (Season 2)\"}}, {\"node\": {\"text\": \"Brave the new world. (Season 4)\"}}]}}"
+  },
+  "goofs": {
+   "count": 7,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 7, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"In a few episodes, characters say\\\"OK.\\\" An American term that didn't come into use until the 19th Century.\"}}}, {\"node\": {\"text\": {\"plainText\": \"In season 6, which takes place primarily in 1773"
+  },
+  "budget": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": null}"
+  },
+  "gross_world": {
+   "count": {
+    "amount": 3313,
+    "currency": "USD"
+   },
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": {\"total\": {\"amount\": 3313, \"currency\": \"USD\"}}}"
+  },
+  "gross_dom": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "opening": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": null}"
+  },
+  "soundtrack": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": [{\"node\": {\"text\": \"The Skye Boat Song\"}}]}}"
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt4654588\", \"titleText\": {\"text\": \"Outlander: An Epic Adaptation\"}}}}, {\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt4654590\", \"t"
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"16\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"16\", \"country\": {\"id\": \"AR\"}}}, {\"node\": {\"rating\": \"MA15+\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"16\", \"country\": {\"id\": \"BR\"}}}, {\"node\": {\"rating\": \"13+\", \"country\":"
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Élevé\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Élevé\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, \"s"
+  },
+  "popularity": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": {\"currentRank\": 132, \"rankChange\": {\"changeDirection\": \"UP\", \"difference\": 26}}}"
+  },
+  "user_reviews": {
+   "count": 1257,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 1257, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"Superb acting, except for \\\"Brianna.\\\"\"}, \"authorRating\": 8}}, {\"node\": {\"summary\": {\"originalText\": \"Love it, but...\"}, \"authorRating\": 9}}]}}"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [],
+  "wikidata_saisons": [],
+  "episodes": {
+   "episodes_listes": 101,
+   "top5": [
+    {
+     "episode": "tt3972954",
+     "titre": "Dragonfly in Amber",
+     "note": 9.5,
+     "quotes": 4,
+     "trivia": 3,
+     "err": null
+    },
+    {
+     "episode": "tt3809316",
+     "titre": "The Devil's Mark",
+     "note": 9.2,
+     "quotes": 15,
+     "trivia": 4,
+     "err": null
+    },
+    {
+     "episode": "tt4462712",
+     "titre": "Faith",
+     "note": 9.2,
+     "quotes": 2,
+     "trivia": 5,
+     "err": null
+    },
+    {
+     "episode": "tt6463872",
+     "titre": "Of Lost Things",
+     "note": 9.1,
+     "quotes": 2,
+     "trivia": 6,
+     "err": null
+    },
+    {
+     "episode": "tt8399434",
+     "titre": "The Birds and The Bees",
+     "note": 9.1,
+     "quotes": 1,
+     "trivia": 6,
+     "err": null
+    }
+   ]
+  }
+ },
+ "The Institute": {
+  "metascore": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": null}"
+  },
+  "awards": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": null}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": {\"rank\": 2381}, \"voteCount\": 12864, \"aggregateRating\": 6.7}}"
+  },
+  "quotes_filtered": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 0, \"edges\": []}}"
+  },
+  "quotes_all": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 0, \"edges\": []}}"
+  },
+  "trivia_filtered": {
+   "count": 4,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 4, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"This will be partially filmed on the same set in Nova Scotia as the series \\\"From\\\" on MGM+\"}}}, {\"node\": {\"text\": {\"plainText\": \"The project reunites David E. Kelley and Jack Bender who have w"
+  },
+  "trivia_all": {
+   "count": 4,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 4, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"This will be partially filmed on the same set in Nova Scotia as the series \\\"From\\\" on MGM+\"}}}, {\"node\": {\"text\": {\"plainText\": \"The project reunites David E. Kelley and Jack Bender who have w"
+  },
+  "taglines": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 0, \"edges\": []}}"
+  },
+  "goofs": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 0, \"edges\": []}}"
+  },
+  "budget": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": null}"
+  },
+  "gross_world": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "gross_dom": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "opening": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": null}"
+  },
+  "soundtrack": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": []}}"
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Referenced in\"}, \"associatedTitle\": {\"id\": \"tt37577925\", \"titleText\": {\"text\": \"The Institute on MGM+ Deep Dive S1E1/2 \\\"The Boy\\\"/\\\"Shots for Dots\\\" with Dave and Stacie\"}}}}, {\"node\": {\"category\": {\""
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"TV-MA\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"16\", \"country\": {\"id\": \"BR\"}}}, {\"node\": {\"rating\": \"18+\", \"country\": {\"id\": \"CA\"}}}, {\"node\": {\"rating\": \"16+\", \"country\": {\"id\": \"FI\"}}}, {\"node\": {\"rating\": \"13+\", \"country"
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Faible\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Modéré\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, "
+  },
+  "popularity": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": {\"currentRank\": 130, \"rankChange\": {\"changeDirection\": \"DOWN\", \"difference\": 38}}}"
+  },
+  "user_reviews": {
+   "count": 152,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 152, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"Worth a watch\"}, \"authorRating\": 7}}, {\"node\": {\"summary\": {\"originalText\": \"Soft & watered down compared to books😐\"}, \"authorRating\": 7}}]}}"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [],
+  "wikidata_saisons": [],
+  "episodes": {
+   "episodes_listes": 12,
+   "top5": [
+    {
+     "episode": "tt37991306",
+     "titre": "Double Cross",
+     "note": 7.9,
+     "quotes": 3,
+     "trivia": 0,
+     "err": null
+    },
+    {
+     "episode": "tt36236228",
+     "titre": "Hide",
+     "note": 7.7,
+     "quotes": 5,
+     "trivia": 0,
+     "err": null
+    },
+    {
+     "episode": "tt36236227",
+     "titre": "Run",
+     "note": 7.5,
+     "quotes": 5,
+     "trivia": 0,
+     "err": null
+    },
+    {
+     "episode": "tt37991309",
+     "titre": "Truth and Consequences",
+     "note": 7.5,
+     "quotes": 0,
+     "trivia": 0,
+     "err": null
+    },
+    {
+     "episode": "tt36236226",
+     "titre": "Back Half",
+     "note": 7.4,
+     "quotes": 5,
+     "trivia": 0,
+     "err": null
+    }
+   ]
+  }
+ },
+ "The Office US": {
+  "metascore": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"metacritic\": null}"
+  },
+  "awards": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"prestigiousAwardSummary\": {\"wins\": 5, \"nominations\": 37, \"award\": {\"text\": \"Primetime Emmy\"}}}"
+  },
+  "top_rank": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"ratingsSummary\": {\"topRanking\": {\"rank\": 26}, \"voteCount\": 861109, \"aggregateRating\": 9}}"
+  },
+  "quotes_filtered": {
+   "count": 27,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 27, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Michael Scott\"}], \"text\": \"This is an environment of welcoming, and you should just get the hell out of here.\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Michael"
+  },
+  "quotes_all": {
+   "count": 27,
+   "error": null,
+   "http": 200,
+   "sample": "{\"quotes\": {\"total\": 27, \"edges\": [{\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Michael Scott\"}], \"text\": \"This is an environment of welcoming, and you should just get the hell out of here.\"}]}}, {\"node\": {\"lines\": [{\"characters\": [{\"character\": \"Michael"
+  },
+  "trivia_filtered": {
+   "count": 157,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 157, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"John Krasinski and B.J. Novak went to high school together. They went to Newton South High School in Newton, Massachusetts, and they both graduated in 1997. They were even on the same little "
+  },
+  "trivia_all": {
+   "count": 171,
+   "error": null,
+   "http": 200,
+   "sample": "{\"trivia\": {\"total\": 171, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"John Krasinski and B.J. Novak went to high school together. They went to Newton South High School in Newton, Massachusetts, and they both graduated in 1997. They were even on the same little "
+  },
+  "taglines": {
+   "count": 3,
+   "error": null,
+   "http": 200,
+   "sample": "{\"taglines\": {\"total\": 3, \"edges\": [{\"node\": {\"text\": \"A comedy for anyone whose boss is an idiot.\"}}, {\"node\": {\"text\": \"An NBC comedy not for everyone. Just anyone that works.\"}}, {\"node\": {\"text\": \"America's stuck in (crossed out) on the office.\"}}]}}"
+  },
+  "goofs": {
+   "count": 4,
+   "error": null,
+   "http": 200,
+   "sample": "{\"goofs\": {\"total\": 4, \"edges\": [{\"node\": {\"text\": {\"plainText\": \"In Season 1 Episode 4: The Alliance (2005), Michael asks Pam for upcoming birthdays and she tells him that none are coming up until next month and Meredith is the next person on the list. In Sea"
+  },
+  "budget": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"productionBudget\": null}"
+  },
+  "gross_world": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "gross_dom": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"lifetimeGross\": null}"
+  },
+  "opening": {
+   "count": 0,
+   "error": null,
+   "http": 200,
+   "sample": "{\"openingWeekendGross\": null}"
+  },
+  "soundtrack": {
+   "count": 2,
+   "error": null,
+   "http": 200,
+   "sample": "{\"soundtrack\": {\"edges\": [{\"node\": {\"text\": \"The Office Theme\"}}, {\"node\": {\"text\": \"Stars\"}}]}}"
+  },
+  "connections": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"connections\": {\"edges\": [{\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt0395093\", \"titleText\": {\"text\": \"The 61st Annual Golden Globe Awards\"}}}}, {\"node\": {\"category\": {\"text\": \"Featured in\"}, \"associatedTitle\": {\"id\": \"tt062774"
+  },
+  "certificate": {
+   "count": 10,
+   "error": null,
+   "http": 200,
+   "sample": "{\"certificate\": {\"rating\": \"13\"}, \"certificates\": {\"edges\": [{\"node\": {\"rating\": \"16\", \"country\": {\"id\": \"AR\"}}}, {\"node\": {\"rating\": \"M\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"G\", \"country\": {\"id\": \"AU\"}}}, {\"node\": {\"rating\": \"PG\", \"country\": {\"id\""
+  },
+  "parents": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"parentsGuide\": {\"categories\": [{\"category\": {\"text\": \"Scènes à caractère sexuel/nudité\"}, \"severity\": {\"text\": \"Faible\"}}, {\"category\": {\"text\": \"Violence et horreur\"}, \"severity\": {\"text\": \"Aucun\"}}, {\"category\": {\"text\": \"Propos injurieux ou vulgaires\"}, \""
+  },
+  "popularity": {
+   "count": 1,
+   "error": null,
+   "http": 200,
+   "sample": "{\"meterRanking\": {\"currentRank\": 71, \"rankChange\": {\"changeDirection\": \"DOWN\", \"difference\": 6}}}"
+  },
+  "user_reviews": {
+   "count": 1932,
+   "error": null,
+   "http": 200,
+   "sample": "{\"reviews\": {\"total\": 1932, \"edges\": [{\"node\": {\"summary\": {\"originalText\": \"Never gets old, never will.\"}, \"authorRating\": 10}}, {\"node\": {\"summary\": {\"originalText\": \"No Laugh Tracks!!!\"}, \"authorRating\": 10}}]}}"
+  },
+  "critic_reviews": {
+   "count": 0,
+   "error": "Cannot query field \"criticReviewsTotal\" on type \"Title\".",
+   "http": 400,
+   "sample": "vide"
+  },
+  "wikidata": [],
+  "wikidata_saisons": [],
+  "episodes": {
+   "episodes_listes": 191,
+   "top5": [
+    {
+     "episode": "tt1833197",
+     "titre": "Goodbye, Michael, Part 1",
+     "note": 9.8,
+     "quotes": 17,
+     "trivia": 23,
+     "err": null
+    },
+    {
+     "episode": "tt2669746",
+     "titre": "Finale",
+     "note": 9.8,
+     "quotes": 26,
+     "trivia": 38,
+     "err": null
+    },
+    {
+     "episode": "tt1248736",
+     "titre": "Stress Relief",
+     "note": 9.7,
+     "quotes": 31,
+     "trivia": 23,
+     "err": null
+    },
+    {
+     "episode": "tt39173559",
+     "titre": "Goodbye, Michael Part 2",
+     "note": 9.6,
+     "quotes": 0,
+     "trivia": 0,
+     "err": null
+    },
+    {
+     "episode": "tt1031477",
+     "titre": "Dinner Party",
+     "note": 9.4,
+     "quotes": 15,
+     "trivia": 18,
+     "err": null
+    }
+   ]
+  }
+ }
+}
