@@ -8,12 +8,18 @@ d'ID IMDb ni d'URL de site source : uniquement des jetons Netfly (nf_...).
   GET /v2/trending?kind=movie|series&limit=24
   GET /v2/charts?name=popular_movies|popular_series|top_movies|top_series
   GET /v2/search?q=...&kind=movie|series
+  GET /v2/suggestions                (mots-cles chauds pour la recherche)
   GET /v2/title/<id>
   GET /v2/title/<id>/seasons
   GET /v2/title/<id>/season/<n>
   GET /v2/title/<id>/sources
+
+Parametre commun optionnel : lang=fr|en|es|de|it (defaut fr). Les textes restes
+en anglais (titres et resumes d'episodes, synopsis) sont traduits
+automatiquement dans cette langue.
 """
 
+import datetime
 import hmac
 import logging
 import os
@@ -21,16 +27,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from flask import Blueprint, jsonify, request
 
-from . import imdb_core, imdb_extra, source_link, sources_fs, tvmaze
+from . import imdb_core, imdb_extra, source_link, sources_fs, translate, tvmaze
 
 log = logging.getLogger("netfly.v2")
 bp = Blueprint("v2", __name__, url_prefix="/v2")
 _POOL = ThreadPoolExecutor(max_workers=6)
 
-# Types IMDb bannis des resultats de recherche. C'est la source des "resultats
-# bizarres" signales : des courts-metrages de 1908 et des clips remontaient au
-# meme niveau que les films et series.
 _JUNK_TYPES = {"short", "video", "videoGame", "musicVideo", "tvSpecial"}
+_LANGS = {"fr", "en", "es", "de", "it"}
 
 
 @bp.before_request
@@ -42,6 +46,11 @@ def _auth():
     if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
         return jsonify({"error": "unauthorized"}), 401
     return None
+
+
+def _lang():
+    lang = (request.args.get("lang") or "fr").lower()[:2]
+    return lang if lang in _LANGS else "fr"
 
 
 def _kind_arg():
@@ -61,51 +70,60 @@ def _title_or_404(token):
     return ref, None
 
 
+def _limit(default):
+    try:
+        return int(request.args.get("limit", default))
+    except ValueError:
+        return default
+
+
 @bp.get("/trending")
 def trending():
     kind = _kind_arg() or "movie"
     try:
-        limit = int(request.args.get("limit", 24))
-    except ValueError:
-        limit = 24
-    try:
-        cards = imdb_core.trending(kind, limit=limit)
+        cards = imdb_core.trending(kind, limit=_limit(24))
     except Exception:
         log.exception("trending IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
+    translate.translate_fields(cards, ["synopsis"], _lang())
     items = source_link.remember_titles(cards)
     return _cached(jsonify({"kind": kind, "count": len(items), "items": items}), 1800)
 
 
 @bp.get("/charts")
 def charts():
-    """Classements IMDb pour la page Explorateur.
-
-    Remplace les "top" French-Stream : le classement ne depend plus d'un site
-    scrape qui impose ses propres choix editoriaux et change de domaine.
-    """
     name = (request.args.get("name") or "popular_movies").lower()
     try:
-        limit = int(request.args.get("limit", 40))
+        cards = imdb_extra.chart(name, limit=_limit(40))
     except ValueError:
-        limit = 40
-    try:
-        cards = imdb_extra.chart(name, limit=limit)
-    except ValueError:
-        return (
-            jsonify(
-                {
-                    "error": "classement inconnu",
-                    "available": sorted(imdb_extra.CHARTS),
-                }
-            ),
-            400,
-        )
+        return jsonify({"error": "classement inconnu", "available": sorted(imdb_extra.CHARTS)}), 400
     except Exception:
         log.exception("chart IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
+    translate.translate_fields(cards, ["synopsis"], _lang())
     items = source_link.remember_titles(cards)
     return _cached(jsonify({"name": name, "count": len(items), "items": items}), 3600)
+
+
+@bp.get("/suggestions")
+def suggestions():
+    """Mots-cles chauds pour la page Recherche : titres courts les plus populaires
+    du moment, films et series melanges. Remplace l'ancienne liste figee."""
+    try:
+        movies = imdb_core.trending("movie", limit=12)
+        series = imdb_core.trending("series", limit=12)
+    except Exception:
+        log.exception("suggestions en echec")
+        return jsonify({"items": []})
+    mixed = []
+    for pair in zip(movies, series):
+        mixed.extend(pair)
+    words = []
+    for card in mixed:
+        label = (card.get("title") or "").split(":")[0].strip()
+        if label and len(label) <= 28 and label not in words:
+            words.append(label)
+    return _cached(jsonify({"items": words[:12]}), 3600)
 
 
 @bp.get("/search")
@@ -119,23 +137,13 @@ def search():
         log.exception("recherche IMDb en echec")
         return jsonify({"error": "recherche indisponible"}), 502
 
-    # 1. On ecarte le bruit (courts-metrages, clips, jeux).
-    cards = [
-        card
-        for card in cards
-        if (card.get("type_label") or "").lower() not in _JUNK_TYPES
-    ]
-
-    # 2. On ecarte les fiches sans affiche : une carte sans visuel casse la
-    #    grille et n'apporte rien a l'utilisateur.
-    cards = [card for card in cards if (card.get("poster") or {}).get("card")]
-
-    # 3. On complete note, genres, synopsis et duree, sinon la carte retournee
-    #    est vide et la recherche parait moins bonne que l'accueil.
+    cards = [c for c in cards if (c.get("type_label") or "").lower() not in _JUNK_TYPES]
+    cards = [c for c in cards if (c.get("poster") or {}).get("card")]
     try:
         cards = imdb_extra.enrich_cards(cards[:20])
     except Exception:
         log.exception("enrichissement de la recherche en echec")
+    translate.translate_fields(cards, ["synopsis"], _lang())
 
     items = source_link.remember_titles(cards)
     return _cached(jsonify({"query": query, "count": len(items), "items": items}), 600)
@@ -154,21 +162,18 @@ def title(token):
     if not details:
         return jsonify({"error": "titre introuvable"}), 404
     payload = source_link.strip_title(details)
+    translate.translate_fields([payload], ["synopsis"], _lang())
     if details.get("kind") == "series":
         try:
             payload["seasons"] = imdb_core.seasons(ref["imdb_id"])
         except Exception:
             log.exception("saisons IMDb en echec")
             payload["seasons"] = []
-        if not payload["seasons"]:
-            # Repli TVmaze : certaines series recentes n'exposent pas encore
-            # displayableSeasons chez IMDb.
-            try:
-                payload["seasons"] = sorted(
-                    tvmaze.episodes_by_season(ref["imdb_id"]).keys()
-                )
-            except Exception:
-                log.exception("saisons TVmaze en echec")
+        try:
+            maze = sorted(tvmaze.episodes_by_season(ref["imdb_id"]).keys())
+            payload["seasons"] = sorted(set(payload["seasons"]) | set(maze))
+        except Exception:
+            log.exception("saisons TVmaze en echec")
     return _cached(jsonify(payload), 3600)
 
 
@@ -185,6 +190,20 @@ def seasons(token):
     return _cached(jsonify({"seasons": numbers}), 3600)
 
 
+def _mark_status(episodes):
+    """Ajoute status = aired | upcoming | announced a chaque episode."""
+    today = datetime.date.today().isoformat()
+    for ep in episodes:
+        date = ep.get("air_date")
+        if not date:
+            ep["status"] = "announced"
+        elif date > today:
+            ep["status"] = "upcoming"
+        else:
+            ep["status"] = "aired"
+    return episodes
+
+
 @bp.get("/title/<token>/season/<int:number>")
 def season(token, number):
     ref, error = _title_or_404(token)
@@ -196,15 +215,23 @@ def season(token, number):
         log.exception("episodes IMDb en echec")
         episodes = []
 
-    # IMDb laisse tres souvent l'image d'episode a null : on complete avec
-    # TVmaze plutot que d'afficher une rangee de cartes vides.
+    # TVmaze complete images, resumes et dates. Il connait aussi les episodes
+    # programmes mais pas encore diffuses : une saison en cours affiche donc
+    # ses prochains episodes avec titre, date et parfois image.
     try:
         episodes = tvmaze.fill_episodes(ref["imdb_id"], number, episodes)
     except Exception:
         log.exception("repli TVmaze en echec")
 
     if not episodes:
-        return jsonify({"error": "episodes indisponibles"}), 502
+        # Saison annoncee sans aucun episode publie : on le dit au lieu d'une 502.
+        return _cached(
+            jsonify({"season": number, "count": 0, "episodes": [], "announced": True}),
+            1800,
+        )
+
+    _mark_status(episodes)
+    translate.translate_fields(episodes, ["title", "synopsis"], _lang())
 
     return _cached(
         jsonify(
@@ -220,12 +247,6 @@ def season(token, number):
 
 @bp.get("/title/<token>/sources")
 def sources(token):
-    """Liens de lecture rattaches a la fiche.
-
-    Etape actuelle : French-Stream pour les films. Les autres fournisseurs
-    (Onyx/Frembed, Torrentio, CloudStream) se brancheront ici sans changer le
-    contrat de reponse.
-    """
     ref, error = _title_or_404(token)
     if error:
         return error
@@ -258,8 +279,6 @@ def sources(token):
             log.exception("lecteurs French-Stream en echec")
             status["french-stream"] = "error"
     elif card.get("kind") == "series" and matches:
-        # Les liens par episode arrivent a l'etape suivante : on expose deja
-        # quelles saisons sont disponibles chez ce fournisseur.
         best = matches[0]
         status["french-stream"] = "matched_seasons"
         links = [
@@ -273,10 +292,6 @@ def sources(token):
 
 @bp.get("/play/<token>")
 def play(token):
-    """Jeton de source -> lien de lecture, au moment du clic uniquement.
-
-    Le lien n'apparait jamais dans les pages ni dans les URL de l'application.
-    """
     source = source_link.resolve_source(token)
     if not source:
         return jsonify({"error": "source introuvable"}), 404
