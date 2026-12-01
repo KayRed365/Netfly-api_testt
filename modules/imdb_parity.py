@@ -1,22 +1,22 @@
 """
 Parite film / serie pour les details enrichis.
 
+Verifie par la sonde GitHub Actions (branche probe/imdb-series, 8 titres) :
+  - Les series ont bien repliques, anecdotes, accroches, faux raccords, bande
+    originale, guide parental, rang de popularite et distinctions sur IMDb.
+  - Metascore IMDb : null pour toutes les series testees. Wikidata a des notes
+    Metacritic par saison pour certaines (Breaking Bad S1-S5) ou au niveau
+    serie (Game of Thrones 80/100, Rotten Tomatoes 89 %).
+  - Box-office : null pour les series (Outlander renvoie 3 313 $, bruit ignore).
+
 Ajoute a la reponse de imdb_details.fetch :
+  glance    : (film) sorties, duree, franchise, rentabilite.
+  success   : (film et serie) votes, rang de popularite et tendance, distinctions.
+  critics   : Metacritic / Rotten Tomatoes via Wikidata (par saison pour une serie).
+  certificates, goofs, soundtrack, parents_guide, audience_review.
+  quotes / trivia : completes par les episodes les mieux notes si < 3.
 
-  glance   : (film) sorties France/monde, duree, classification FR, franchise
-             (film precedent / suivant), rentabilite recettes / budget.
-  success  : (serie) votes, rang de popularite IMDb, distinctions, renouvellement.
-             (film)  votes et rang de popularite aussi.
-  critics  : notes critiques Wikidata (Metacritic, Rotten Tomatoes),
-             par saison pour une serie, plus la moyenne.
-  quotes / trivia : pour une serie, completes par les episodes les mieux notes
-             quand la fiche serie en a moins de 3. Chaque element venu d'un
-             episode porte son origine ("S1 E4").
-  box_office : tente aussi pour une serie (mini-series, sorties cinema) ;
-             affiche seulement si IMDb le renvoie.
-
-Chaque bloc est une requete separee : un champ refuse par IMDb ne fait
-disparaitre que sa section. Jamais d'exception vers l'appelant.
+Un bloc par requete : un champ refuse ne fait disparaitre que sa section.
 """
 
 import logging
@@ -32,12 +32,12 @@ from . import imdb_details
 log = logging.getLogger("netfly.imdb.parity")
 
 WIKIDATA = "https://query.wikidata.org/sparql"
-UA = "NetflyCatalog/1.0 (contact: netfly)"
+UA = "NetflyCatalog/1.0 (https://github.com/KayRed365)"
 
 TTL = 7 * 24 * 3600
 _CACHE = {}
 _LOCK = threading.Lock()
-_POOL = ThreadPoolExecutor(max_workers=8)
+_POOL = ThreadPoolExecutor(max_workers=10)
 
 _Q = {
     "votes": "ratingsSummary { aggregateRating voteCount }",
@@ -58,6 +58,10 @@ _Q = {
         edges { node { category { id text } associatedTitle { id titleText { text } releaseYear { year } } } }
       }
     """,
+    "goofs": "goofs(first: 4, filter: {spoilers: EXCLUDE_SPOILERS}) { total edges { node { text { plainText } } } }",
+    "soundtrack": "soundtrack(first: 6) { edges { node { text } } }",
+    "parents": "parentsGuide { categories { category { text } severity { text } } }",
+    "review": "reviews(first: 6) { total edges { node { summary { originalText } authorRating helpfulness { upVotes } } } }",
     "episodes": """
       episodes {
         episodes(first: 250) {
@@ -92,8 +96,7 @@ def _edges(node, key):
 
 def _votes_and_meter(imdb_id, lang):
     out = {}
-    node = _q(imdb_id, "votes", lang) or {}
-    rs = node.get("ratingsSummary") or {}
+    rs = (_q(imdb_id, "votes", lang) or {}).get("ratingsSummary") or {}
     if rs.get("voteCount"):
         out["votes"] = rs["voteCount"]
     if rs.get("aggregateRating"):
@@ -124,6 +127,50 @@ def _cert_fr(imdb_id, lang):
         seen.add(r["country"])
         out.append(r)
     return out[:6]
+
+
+def _goofs(imdb_id, lang):
+    out = []
+    for item in _edges(_q(imdb_id, "goofs", lang) or {}, "goofs"):
+        text = ((item.get("text") or {}).get("plainText") or "").strip()
+        if 30 < len(text) < 420:
+            out.append(text)
+    return out[:3]
+
+
+def _soundtrack(imdb_id, lang):
+    return [i.get("text") for i in _edges(_q(imdb_id, "soundtrack", lang) or {}, "soundtrack") if i.get("text")][:6]
+
+
+_SEVERITY = {"Aucun": 0, "None": 0, "Faible": 1, "Mild": 1, "Modéré": 2, "Moderate": 2, "Élevé": 3, "Severe": 3}
+
+
+def _parents(imdb_id, lang):
+    out = []
+    for cat in ((_q(imdb_id, "parents", lang) or {}).get("parentsGuide") or {}).get("categories") or []:
+        label = (cat.get("category") or {}).get("text")
+        sev = (cat.get("severity") or {}).get("text")
+        if label and sev in _SEVERITY:
+            out.append({"label": label, "severity": sev, "level": _SEVERITY[sev]})
+    return out
+
+
+def _review(imdb_id, lang):
+    block = (_q(imdb_id, "review", lang) or {}).get("reviews") or {}
+    best = None
+    for edge in block.get("edges") or []:
+        node = edge.get("node") or {}
+        text = (((node.get("summary") or {}).get("originalText")) or "").strip()
+        if not (8 < len(text) < 140):
+            continue
+        ups = ((node.get("helpfulness") or {}).get("upVotes")) or 0
+        if best is None or ups > best["ups"]:
+            best = {"text": text, "rating": node.get("authorRating"), "ups": ups}
+    if not best:
+        return {}
+    best.pop("ups", None)
+    best["total"] = block.get("total")
+    return best
 
 
 # ---------------------------------------------------------------- film
@@ -175,7 +222,7 @@ def _movie_glance(imdb_id, lang):
     return out
 
 
-# ---------------------------------------------------------------- critiques
+# ---------------------------------------------------------------- critiques (Wikidata)
 
 _RT = "Q105584"
 _MC = "Q150248"
@@ -187,7 +234,7 @@ def _sparql(query):
             WIKIDATA,
             params={"query": query, "format": "json"},
             headers={"User-Agent": UA, "Accept": "application/sparql-results+json"},
-            timeout=12,
+            timeout=20,
         )
         if r.status_code != 200:
             return []
@@ -198,20 +245,22 @@ def _sparql(query):
 
 
 def _score_value(raw):
-    m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*(%|/\s*100)?", raw or "")
+    raw = raw or ""
+    m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*(%|/\s*100|/\s*10)?", raw)
     if not m:
         return None
     value = float(m.group(1).replace(",", "."))
+    if m.group(2) and m.group(2).replace(" ", "") == "/10":
+        return None  # note moyenne sur 10 (Rotten Tomatoes), pas le Tomatometer
     return int(round(value)) if value <= 100 else None
 
 
 def _critics(imdb_id, kind):
-    title_rows = _sparql(
+    out = {}
+    for b in _sparql(
         """SELECT ?score ?src WHERE { ?t wdt:P345 "%s" . ?t p:P444 ?s . ?s ps:P444 ?score .
            OPTIONAL { ?s pq:P447 ?src . } } LIMIT 40""" % imdb_id
-    )
-    out = {}
-    for b in title_rows:
+    ):
         src = (b.get("src") or {}).get("value", "").rsplit("/", 1)[-1]
         value = _score_value((b.get("score") or {}).get("value"))
         if value is None:
@@ -250,7 +299,7 @@ def _critics(imdb_id, kind):
     return out
 
 
-# ---------------------------------------------------------------- series
+# ---------------------------------------------------------------- series : episodes
 
 def _num(text):
     try:
@@ -276,7 +325,6 @@ def _best_episodes(imdb_id, lang, limit=5):
 
 
 def _episode_texts(imdb_id, lang):
-    """Repliques et anecdotes des episodes les mieux notes."""
     best = _best_episodes(imdb_id, lang)
     if not best:
         return [], []
@@ -314,6 +362,78 @@ def _episode_texts(imdb_id, lang):
 
 # ---------------------------------------------------------------- point d'entree
 
+def _build(base, imdb_id, lang, kind):
+    extra = {}
+    jobs = {
+        "vm": _POOL.submit(_votes_and_meter, imdb_id, lang),
+        "certs": _POOL.submit(_cert_fr, imdb_id, lang),
+        "critics": _POOL.submit(_critics, imdb_id, kind),
+        "goofs": _POOL.submit(_goofs, imdb_id, lang),
+        "soundtrack": _POOL.submit(_soundtrack, imdb_id, lang),
+        "parents": _POOL.submit(_parents, imdb_id, lang),
+        "review": _POOL.submit(_review, imdb_id, lang),
+    }
+    if kind == "movie":
+        jobs["glance"] = _POOL.submit(_movie_glance, imdb_id, lang)
+    elif len(base.get("quotes") or []) < 3 or len(base.get("trivia") or []) < 3:
+        jobs["ep"] = _POOL.submit(_episode_texts, imdb_id, lang)
+
+    def get(name, default):
+        try:
+            return jobs[name].result() or default
+        except Exception as error:
+            log.info("bloc %s indisponible (%s) : %s", name, imdb_id, error)
+            return default
+
+    vm = get("vm", {})
+    for name, key in (("certs", "certificates"), ("critics", "critics"), ("soundtrack", "soundtrack"),
+                      ("parents", "parents_guide"), ("review", "audience_review")):
+        value = get(name, None)
+        if value:
+            extra[key] = value
+
+    goofs = get("goofs", [])
+    if goofs:
+        extra["goofs"] = imdb_details._translate(goofs, lang) if lang != "en" else goofs
+    review = extra.get("audience_review")
+    if review and lang != "en":
+        review["text"] = imdb_details._translate([review["text"]], lang)[0]
+
+    success = dict(vm)
+    if base.get("awards"):
+        success["awards"] = base["awards"]
+    if base.get("ranking"):
+        success["top250"] = base["ranking"].get("rank")
+    if kind != "movie":
+        series = base.get("series") or {}
+        if series.get("running") and series.get("next_episode"):
+            success["renewal"] = "Nouveaux \u00e9pisodes en cours de diffusion"
+        if series.get("episodes_total"):
+            success["episodes_total"] = series["episodes_total"]
+    if review and review.get("total"):
+        success["reviews"] = review["total"]
+    if success:
+        extra["success"] = success
+
+    if "glance" in jobs:
+        glance = get("glance", {})
+        if glance:
+            extra["glance"] = glance
+
+    if "ep" in jobs:
+        ep_quotes, ep_trivia = get("ep", ([], []))
+        if lang != "en":
+            if ep_quotes:
+                for q, t in zip(ep_quotes, imdb_details._translate([q["text"] for q in ep_quotes], lang)):
+                    q["text"] = t
+            if ep_trivia:
+                for item, t in zip(ep_trivia, imdb_details._translate([t["text"] for t in ep_trivia], lang)):
+                    item["text"] = t
+        extra["episode_quotes"] = ep_quotes
+        extra["episode_trivia"] = ep_trivia
+    return extra
+
+
 def augment(base, imdb_id, lang="fr", kind=None):
     """Complete la reponse de imdb_details.fetch. Ne leve jamais."""
     base = dict(base or {})
@@ -324,73 +444,29 @@ def augment(base, imdb_id, lang="fr", kind=None):
     if hit and hit[0] > now:
         extra = hit[1]
     else:
-        extra = {}
         try:
-            jobs = {
-                "vm": _POOL.submit(_votes_and_meter, imdb_id, lang),
-                "certs": _POOL.submit(_cert_fr, imdb_id, lang),
-                "critics": _POOL.submit(_critics, imdb_id, kind),
-            }
-            if kind == "movie":
-                jobs["glance"] = _POOL.submit(_movie_glance, imdb_id, lang)
-            else:
-                need = len(base.get("quotes") or []) < 3 or len(base.get("trivia") or []) < 3
-                if need:
-                    jobs["ep"] = _POOL.submit(_episode_texts, imdb_id, lang)
-
-            vm = jobs["vm"].result() or {}
-            certs = jobs["certs"].result() or []
-            critics = jobs["critics"].result() or {}
-            if certs:
-                extra["certificates"] = certs
-            if critics:
-                extra["critics"] = critics
-
-            success = dict(vm)
-            if base.get("awards"):
-                success["awards"] = base["awards"]
-            if kind != "movie":
-                series = base.get("series") or {}
-                if series.get("running") and series.get("next_episode"):
-                    success["renewal"] = "Nouveaux \u00e9pisodes en cours de diffusion"
-            if success:
-                extra["success"] = success
-
-            if "glance" in jobs:
-                glance = jobs["glance"].result() or {}
-                if glance:
-                    extra["glance"] = glance
-
-            if "ep" in jobs:
-                ep_quotes, ep_trivia = jobs["ep"].result() or ([], [])
-                if lang != "en":
-                    if ep_quotes:
-                        texts = imdb_details._translate([q["text"] for q in ep_quotes], lang)
-                        for q, t in zip(ep_quotes, texts):
-                            q["text"] = t
-                    if ep_trivia:
-                        texts = imdb_details._translate([t["text"] for t in ep_trivia], lang)
-                        for item, t in zip(ep_trivia, texts):
-                            item["text"] = t
-                extra["episode_quotes"] = ep_quotes
-                extra["episode_trivia"] = ep_trivia
+            extra = _build(base, imdb_id, lang, kind)
         except Exception as error:
             log.info("parite indisponible (%s) : %s", imdb_id, error)
+            extra = {}
         with _LOCK:
             _CACHE[key] = (now + (TTL if extra else 600), extra)
 
     out = dict(base)
-    for k in ("certificates", "critics", "success", "glance"):
+    for k in ("certificates", "critics", "success", "glance", "goofs", "soundtrack",
+              "parents_guide", "audience_review"):
         if extra.get(k):
             out[k] = extra[k]
 
-    # Metascore : celui d'IMDb d'abord, sinon Wikidata (moyenne des saisons pour une serie).
+    # Box-office d'une serie : seulement s'il est significatif (bruit IMDb sinon).
+    if kind != "movie" and out.get("box_office"):
+        out.pop("box_office", None)
+
     critics = extra.get("critics") or {}
     if not isinstance(out.get("metascore"), int) and critics.get("metascore"):
         out["metascore"] = critics["metascore"]
         out["metascore_is_average"] = bool(critics.get("metascore_is_average"))
 
-    # Repliques et anecdotes : la fiche d'abord, puis les episodes.
     quotes = list(out.get("quotes") or [])
     for q in extra.get("episode_quotes") or []:
         if len(quotes) >= 5:
