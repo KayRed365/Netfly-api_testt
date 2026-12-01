@@ -1,59 +1,50 @@
 """
-Table de correspondance entre jetons Netfly et références internes.
+Traduction entre références internes et jetons publics Netfly.
 
-Rôle : permettre au front de n'utiliser que des jetons opaques, tout en laissant
-le serveur retrouver l'identifiant IMDb d'une fiche et les liens de source
-rattachés à cette fiche.
+Format des références (jamais visibles côté navigateur) :
+  t|<imdb_id>|<kind>        une fiche (film ou série)
+  s|<provider>|<url>        un lien de lecture sur un hébergeur
 
-Implémentation volontairement simple pour cette étape : stockage mémoire par
-worker, avec recalcul à la demande. Comme le jeton est déterministe (voir
-netfly_id.make), un worker qui ne connaît pas encore un jeton peut le
-reconstruire dès qu'il rencontre la référence correspondante. Le passage à Redis
-est prévu au Sprint 1 ; le contrat de ce module ne changera pas.
+Sans état : tout jeton est décodable par n'importe quel worker (voir netfly_id).
 """
 
-import threading
+import re
 
 from . import netfly_id
 
-_LOCK = threading.Lock()
-_TITLES = {}   # jeton -> {"imdb_id", "kind"}
-_SOURCES = {}  # jeton -> {"url", "provider", "kind"}
-_MAX = 5000
-
-
-def _store(table, token, value):
-    with _LOCK:
-        if len(table) >= _MAX:
-            table.pop(next(iter(table)), None)
-        table[token] = value
-    return token
+_IMDB_RE = re.compile(r"^tt\d{5,12}$")
+_KINDS = {"movie", "series"}
 
 
 def title_token(imdb_id, kind):
-    """Jeton public d'une fiche. Le front n'en voit jamais l'ID IMDb."""
-    token = netfly_id.make("title", imdb_id, kind)
-    return _store(_TITLES, token, {"imdb_id": imdb_id, "kind": kind})
+    kind = kind if kind in _KINDS else "movie"
+    return netfly_id.encode("t|{}|{}".format(imdb_id, kind))
 
 
 def resolve_title(token):
-    with _LOCK:
-        return _TITLES.get(str(token or ""))
+    reference = netfly_id.decode(token)
+    if not reference or not reference.startswith("t|"):
+        return None
+    parts = reference.split("|")
+    if len(parts) != 3 or not _IMDB_RE.match(parts[1]) or parts[2] not in _KINDS:
+        return None
+    return {"imdb_id": parts[1], "kind": parts[2]}
 
 
-def source_token(url, provider, kind="movie"):
-    """Jeton public d'un lien de source. L'URL du site scrapé reste côté serveur."""
-    token = netfly_id.make("source", url)
-    return _store(_SOURCES, token, {"url": url, "provider": provider, "kind": kind})
+def source_token(url, provider):
+    return netfly_id.encode("s|{}|{}".format(provider, url))
 
 
 def resolve_source(token):
-    with _LOCK:
-        return _SOURCES.get(str(token or ""))
+    reference = netfly_id.decode(token)
+    if not reference or not reference.startswith("s|"):
+        return None
+    _, provider, url = reference.split("|", 2)
+    return {"provider": provider, "url": url}
 
 
 def remember_titles(cards):
-    """Ajoute un jeton à chaque carte et retire l'identifiant IMDb de la réponse."""
+    """Remplace l'ID IMDb de chaque carte par un jeton Netfly."""
     out = []
     for card in cards or []:
         imdb_id = card.get("imdb_id")
@@ -62,33 +53,23 @@ def remember_titles(cards):
         copy = dict(card)
         copy["id"] = title_token(imdb_id, copy.get("kind") or "movie")
         copy.pop("imdb_id", None)
+        copy.pop("popularity_rank", None)
         out.append(copy)
     return out
 
 
 def strip_title(details):
-    """Même traitement pour une fiche complète, casting et épisodes compris."""
+    """Même traitement pour une fiche complète : aucun identifiant externe ne sort."""
     if not details:
         return details
     copy = dict(details)
     imdb_id = copy.pop("imdb_id", None)
     if imdb_id:
         copy["id"] = title_token(imdb_id, copy.get("kind") or "movie")
-    for person in copy.get("cast", []) + copy.get("crew", []):
-        person.pop("id", None)
+    copy["cast"] = [{k: v for k, v in p.items() if k != "id"} for p in copy.get("cast", [])]
+    copy["crew"] = [{k: v for k, v in p.items() if k != "id"} for p in copy.get("crew", [])]
     return copy
 
 
 def strip_episodes(episodes):
-    out = []
-    for episode in episodes or []:
-        copy = dict(episode)
-        copy.pop("imdb_id", None)
-        out.append(copy)
-    return out
-
-
-def clear():
-    with _LOCK:
-        _TITLES.clear()
-        _SOURCES.clear()
+    return [{k: v for k, v in e.items() if k != "imdb_id"} for e in episodes or []]
