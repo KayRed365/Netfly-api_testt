@@ -1,0 +1,235 @@
+"""
+French-Stream réduit à son vrai rôle : un fournisseur de liens parmi d'autres.
+
+Il ne choisit plus ce qui est « du moment », il ne fournit plus les images ni les
+synopsis. On lui demande seulement : « pour cette fiche IMDb, as-tu des liens ? »
+
+Correctif important : le domaine est devenu configurable. french-stream.one
+répond 301 vers french-stream.net, et une redirection transforme un POST en GET,
+ce qui vidait la recherche et provoquait « Série non trouvée » sur toutes les
+fiches série. Vérifié le 2026-12-01 : en .net, la recherche POST renvoie bien les
+résultats attendus.
+"""
+
+import html
+import json
+import logging
+import os
+import re
+import unicodedata
+
+import requests
+
+log = logging.getLogger("netfly.sources.fs")
+
+BASE_URL = os.environ.get("FS_BASE_URL", "https://french-stream.net").rstrip("/")
+
+UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+HEADERS = {
+    "User-Agent": UA,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+    "Referer": BASE_URL + "/",
+}
+
+_NOISE = re.compile(
+    r"\b(vf|vostfr|vfq|vff|multi|french|truefrench|hd|4k|uhd|streaming|complet)\b"
+)
+
+
+def normalize(text):
+    """Normalisation de titre pour le rapprochement entre IMDb et un site scrapé."""
+    text = unicodedata.normalize("NFKD", str(text or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    text = text.lower()
+    text = re.sub(r"^(le|la|les|l'|un|une|des|the|a|an)\s+", "", text)
+    text = re.sub(r"[\u2018\u2019'`]", "", text)
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    text = _NOISE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def _search_raw(query, timeout=12):
+    response = requests.post(
+        BASE_URL + "/engine/ajax/search.php",
+        data={"query": query, "page": 1},
+        headers={
+            **HEADERS,
+            "X-Requested-With": "XMLHttpRequest",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        timeout=timeout,
+        # Pas de redirection : un 301 convertirait le POST en GET et viderait la
+        # recherche. Si le domaine change encore, on préfère une erreur visible.
+        allow_redirects=False,
+    )
+    if response.status_code in (301, 302, 307, 308):
+        raise RuntimeError(
+            "French-Stream redirige vers {} : mettre à jour FS_BASE_URL".format(
+                response.headers.get("location")
+            )
+        )
+    response.raise_for_status()
+    return response.text
+
+
+_ITEM_RE = re.compile(r"<div class='search-item([^']*)'(.*?)</div>\s*</div>", re.S)
+_LINK_RE = re.compile(r"location\.href='([^']+)'")
+_TITLE_RE = re.compile(r"<div class='search-title'>(.*?)</div>", re.S)
+_SEASONS_RE = re.compile(r"data-seasons='([^']+)'")
+_YEAR_RE = re.compile(r"\((\d{4})\)\s*$")
+
+
+def search(query, limit=12):
+    """Résultats bruts du site, sans aucune prétention de fiche."""
+    try:
+        markup = _search_raw(query)
+    except Exception as error:  # noqa: BLE001 - une source morte ne casse pas la fiche
+        log.warning("recherche French-Stream en échec : %s", error)
+        return []
+
+    results = []
+    for classes, body in _ITEM_RE.findall(markup):
+        title_match = _TITLE_RE.search(body)
+        if not title_match:
+            continue
+        raw_title = html.unescape(re.sub(r"<[^>]+>", "", title_match.group(1))).strip()
+        year_match = _YEAR_RE.search(raw_title)
+        year = int(year_match.group(1)) if year_match else None
+        clean_title = _YEAR_RE.sub("", raw_title).strip()
+
+        is_series = "search-series" in classes
+        seasons = []
+        if is_series:
+            seasons_match = _SEASONS_RE.search(body)
+            if seasons_match:
+                try:
+                    seasons = json.loads(html.unescape(seasons_match.group(1)))
+                except ValueError:
+                    seasons = []
+
+        link_match = _LINK_RE.search(body)
+        path = link_match.group(1) if link_match else (
+            seasons[0]["l"] if seasons else None
+        )
+        if not path:
+            continue
+
+        results.append(
+            {
+                "provider": "french-stream",
+                "kind": "series" if is_series else "movie",
+                "title": clean_title,
+                "title_norm": normalize(clean_title),
+                "year": year,
+                "url": BASE_URL + path if path.startswith("/") else path,
+                "seasons": [
+                    {
+                        "season": season.get("n"),
+                        "url": BASE_URL + season.get("l", ""),
+                    }
+                    for season in seasons
+                ],
+            }
+        )
+        if len(results) >= limit:
+            break
+    return results
+
+
+def match(imdb_card, limit=12):
+    """Rattache les résultats du site à une fiche IMDb, avec un score de confiance.
+
+    En dessous de 0.60 le résultat est écarté : mieux vaut aucune source qu'une
+    source qui mène au mauvais film.
+    """
+    candidates = []
+    titles = [imdb_card.get("title"), imdb_card.get("original_title")]
+    seen_urls = set()
+    for query in [t for t in titles if t]:
+        for item in search(query, limit=limit):
+            if item["url"] in seen_urls:
+                continue
+            seen_urls.add(item["url"])
+            candidates.append(item)
+
+    wanted_kind = imdb_card.get("kind") or "movie"
+    wanted_year = imdb_card.get("year")
+    wanted_norms = {normalize(t) for t in titles if t}
+
+    matched = []
+    for item in candidates:
+        if item["kind"] != wanted_kind:
+            continue
+        confidence = 0.0
+        if item["title_norm"] in wanted_norms:
+            confidence = 0.90
+        elif any(
+            item["title_norm"].startswith(norm) or norm.startswith(item["title_norm"])
+            for norm in wanted_norms
+        ):
+            confidence = 0.70
+        else:
+            continue
+
+        if wanted_year and item.get("year"):
+            if abs(int(item["year"]) - int(wanted_year)) <= 1:
+                confidence += 0.08
+            else:
+                confidence -= 0.25
+
+        if confidence >= 0.60:
+            item = dict(item)
+            item["confidence"] = round(min(confidence, 1.0), 2)
+            item["match_method"] = "title_year"
+            matched.append(item)
+
+    matched.sort(key=lambda item: item["confidence"], reverse=True)
+    return matched
+
+
+_NEWSID_RE = re.compile(r"data-newsid=\"(\d+)\"")
+
+
+def players(page_url, timeout=15):
+    """Lecteurs disponibles pour une page film du site.
+
+    Vérifié le 2026-12-01 : /engine/ajax/film_api.php?id=<newsid> renvoie un JSON
+    groupé par hébergeur puis par version (default, vostfr, vff…). Cet endpoint
+    remplace l'analyse du HTML, bien plus fragile.
+    """
+    page = requests.get(page_url, headers=HEADERS, timeout=timeout)
+    page.raise_for_status()
+    found = _NEWSID_RE.search(page.text)
+    if not found:
+        return []
+
+    api = requests.get(
+        BASE_URL + "/engine/ajax/film_api.php",
+        params={"id": found.group(1)},
+        headers={**HEADERS, "X-Requested-With": "XMLHttpRequest"},
+        timeout=timeout,
+    )
+    api.raise_for_status()
+    payload = api.json()
+
+    out = []
+    for hoster, versions in (payload.get("players") or {}).items():
+        if not isinstance(versions, dict):
+            continue
+        for version, url in versions.items():
+            if not url:
+                continue
+            out.append(
+                {
+                    "provider": "french-stream",
+                    "hoster": hoster,
+                    "lang": "VF" if version == "default" else version.upper(),
+                    "url": url,
+                }
+            )
+    return out
