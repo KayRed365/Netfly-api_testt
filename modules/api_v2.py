@@ -8,10 +8,11 @@ d'ID IMDb ni d'URL de site source : uniquement des jetons Netfly (nf_...).
   GET /v2/trending?kind=movie|series&limit=24
   GET /v2/charts?name=popular_movies|popular_series|top_movies|top_series
   GET /v2/search?q=...&kind=movie|series
-  GET /v2/suggestions                (mots-cles chauds pour la recherche)
+  GET /v2/suggestions                (mots-cles chauds, avec niveau ultra/hot)
   GET /v2/title/<id>
   GET /v2/title/<id>/seasons
   GET /v2/title/<id>/season/<n>
+  GET /v2/title/<id>/season/<n>/sources   (lecteurs par episode)
   GET /v2/title/<id>/sources
 
 Parametre commun optionnel : lang=fr|en|es|de|it (defaut fr). Les textes restes
@@ -107,23 +108,39 @@ def charts():
 
 @bp.get("/suggestions")
 def suggestions():
-    """Mots-cles chauds pour la page Recherche : titres courts les plus populaires
-    du moment, films et series melanges. Remplace l'ancienne liste figee."""
+    """Mots-cles chauds pour la page Recherche.
+
+    Films et series du moment melanges, dans l'ordre du classement de
+    popularite IMDb. Les 3 premiers de chaque classement sont « ultra », les
+    suivants « hot ». La PWA dessine une flamme sur les ultra.
+    """
     try:
         movies = imdb_core.trending("movie", limit=12)
         series = imdb_core.trending("series", limit=12)
     except Exception:
         log.exception("suggestions en echec")
-        return jsonify({"items": []})
-    mixed = []
-    for pair in zip(movies, series):
-        mixed.extend(pair)
-    words = []
-    for card in mixed:
+        return jsonify({"items": [], "keywords": []})
+
+    ranked = []
+    for index, pair in enumerate(zip(movies, series)):
+        for card in pair:
+            ranked.append((index, card))
+
+    keywords = []
+    seen = set()
+    for index, card in ranked:
         label = (card.get("title") or "").split(":")[0].strip()
-        if label and len(label) <= 28 and label not in words:
-            words.append(label)
-    return _cached(jsonify({"items": words[:12]}), 3600)
+        if not label or len(label) > 28 or label.lower() in seen:
+            continue
+        seen.add(label.lower())
+        keywords.append({"label": label, "heat": "ultra" if index < 3 else "hot"})
+        if len(keywords) >= 14:
+            break
+
+    return _cached(
+        jsonify({"items": [k["label"] for k in keywords], "keywords": keywords}),
+        3600,
+    )
 
 
 @bp.get("/search")
@@ -242,6 +259,62 @@ def season(token, number):
             }
         ),
         3600,
+    )
+
+
+@bp.get("/title/<token>/season/<int:number>/sources")
+def season_sources(token, number):
+    """Lecteurs disponibles pour chaque episode d'une saison.
+
+    Reponse : {season, episodes: {"1": [{id, hoster, lang}], ...}, status}.
+    Les URL des hebergeurs restent cote serveur : le front recoit des jetons
+    qu'il echange contre l'URL avec /v2/play/<jeton> au moment de lire.
+    """
+    ref, error = _title_or_404(token)
+    if error:
+        return error
+    try:
+        card = imdb_core.title(ref["imdb_id"])
+    except Exception:
+        log.exception("fiche IMDb en echec")
+        return jsonify({"error": "fiche indisponible"}), 502
+    if not card or card.get("kind") != "series":
+        return jsonify({"season": number, "episodes": {}, "status": "not_series"})
+
+    matches = sources_fs.match(card)
+    season_url = None
+    for item in matches:
+        for entry in item.get("seasons") or []:
+            try:
+                if int(entry.get("season") or 0) == int(number):
+                    season_url = entry.get("url")
+                    break
+            except (TypeError, ValueError):
+                continue
+        if season_url:
+            break
+
+    if not season_url:
+        return _cached(
+            jsonify({"season": number, "episodes": {}, "status": "no_match"}),
+            900,
+        )
+
+    by_episode = {}
+    for player in sources_fs.episode_players(season_url):
+        by_episode.setdefault(str(player["episode"]), []).append(
+            {
+                "id": source_link.source_token(player["url"], player["provider"]),
+                "provider": player["provider"],
+                "hoster": player["hoster"],
+                "lang": player["lang"],
+            }
+        )
+
+    status = "matched" if by_episode else "empty"
+    return _cached(
+        jsonify({"season": number, "episodes": by_episode, "status": status}),
+        900,
     )
 
 
