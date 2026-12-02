@@ -14,21 +14,24 @@ d'ID IMDb ni d'URL de site source : uniquement des jetons Netfly (nf_...).
   GET /v2/title/<id>/season/<n>
   GET /v2/title/<id>/season/<n>/sources   (lecteurs par episode)
   GET /v2/title/<id>/sources
+  GET /v2/play/<jeton>
 
-Parametre commun optionnel : lang=fr|en|es|de|it (defaut fr). Les textes restes
-en anglais (titres et resumes d'episodes, synopsis) sont traduits
-automatiquement dans cette langue.
+Sources : Onyx (flux extraits Uqload, Vidzy... en HLS/MP4 directs, comme le
+Netfly Player autonome) en premier, French-Stream en complement.
+
+Parametre commun optionnel : lang=fr|en|es|de|it (defaut fr).
 """
 
 import datetime
 import hmac
+import json
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
 
 from flask import Blueprint, jsonify, request
 
-from . import imdb_core, imdb_extra, source_link, sources_fs, translate, tvmaze
+from . import imdb_core, imdb_extra, source_link, sources_fs, sources_onyx, translate, tvmaze
 
 log = logging.getLogger("netfly.v2")
 bp = Blueprint("v2", __name__, url_prefix="/v2")
@@ -36,6 +39,10 @@ _POOL = ThreadPoolExecutor(max_workers=6)
 
 _JUNK_TYPES = {"short", "video", "videoGame", "musicVideo", "tvSpecial"}
 _LANGS = {"fr", "en", "es", "de", "it"}
+
+# Fournisseur « paresseux » : l'extraction Onyx d'un episode n'est faite qu'au
+# moment du clic (une extraction par episode de toute une saison serait trop lente).
+_LAZY = "onyx-lazy"
 
 
 @bp.before_request
@@ -78,6 +85,19 @@ def _limit(default):
         return default
 
 
+def _onyx_link(source):
+    """Source Onyx extraite -> entree publique (jeton, sans URL)."""
+    return {
+        "id": source_link.source_token(source["url"], "onyx:" + source.get("type", "embed")),
+        "provider": source.get("provider") or "onyx",
+        "hoster": source.get("hoster"),
+        "lang": source.get("lang"),
+        "quality": source.get("quality"),
+        "type": source.get("type"),
+        "direct": source.get("type") in ("hls", "mp4"),
+    }
+
+
 @bp.get("/trending")
 def trending():
     kind = _kind_arg() or "movie"
@@ -108,12 +128,7 @@ def charts():
 
 @bp.get("/suggestions")
 def suggestions():
-    """Mots-cles chauds pour la page Recherche.
-
-    Films et series du moment melanges, dans l'ordre du classement de
-    popularite IMDb. Les 3 premiers de chaque classement sont « ultra », les
-    suivants « hot ». La PWA dessine une flamme sur les ultra.
-    """
+    """Mots-cles chauds pour la page Recherche (3 premiers « ultra », suite « hot »)."""
     try:
         movies = imdb_core.trending("movie", limit=12)
         series = imdb_core.trending("series", limit=12)
@@ -221,27 +236,27 @@ def _mark_status(episodes):
     return episodes
 
 
+def _season_episodes(imdb_id, number):
+    try:
+        episodes = imdb_core.episodes(imdb_id, number)
+    except Exception:
+        log.exception("episodes IMDb en echec")
+        episodes = []
+    try:
+        episodes = tvmaze.fill_episodes(imdb_id, number, episodes)
+    except Exception:
+        log.exception("repli TVmaze en echec")
+    return episodes
+
+
 @bp.get("/title/<token>/season/<int:number>")
 def season(token, number):
     ref, error = _title_or_404(token)
     if error:
         return error
-    try:
-        episodes = imdb_core.episodes(ref["imdb_id"], number)
-    except Exception:
-        log.exception("episodes IMDb en echec")
-        episodes = []
-
-    # TVmaze complete images, resumes et dates. Il connait aussi les episodes
-    # programmes mais pas encore diffuses : une saison en cours affiche donc
-    # ses prochains episodes avec titre, date et parfois image.
-    try:
-        episodes = tvmaze.fill_episodes(ref["imdb_id"], number, episodes)
-    except Exception:
-        log.exception("repli TVmaze en echec")
+    episodes = _season_episodes(ref["imdb_id"], number)
 
     if not episodes:
-        # Saison annoncee sans aucun episode publie : on le dit au lieu d'une 502.
         return _cached(
             jsonify({"season": number, "count": 0, "episodes": [], "announced": True}),
             1800,
@@ -262,25 +277,7 @@ def season(token, number):
     )
 
 
-@bp.get("/title/<token>/season/<int:number>/sources")
-def season_sources(token, number):
-    """Lecteurs disponibles pour chaque episode d'une saison.
-
-    Reponse : {season, episodes: {"1": [{id, hoster, lang}], ...}, status}.
-    Les URL des hebergeurs restent cote serveur : le front recoit des jetons
-    qu'il echange contre l'URL avec /v2/play/<jeton> au moment de lire.
-    """
-    ref, error = _title_or_404(token)
-    if error:
-        return error
-    try:
-        card = imdb_core.title(ref["imdb_id"])
-    except Exception:
-        log.exception("fiche IMDb en echec")
-        return jsonify({"error": "fiche indisponible"}), 502
-    if not card or card.get("kind") != "series":
-        return jsonify({"season": number, "episodes": {}, "status": "not_series"})
-
+def _fs_episode_players(card, number):
     matches = sources_fs.match(card)
     season_url = None
     for item in matches:
@@ -293,15 +290,71 @@ def season_sources(token, number):
                 continue
         if season_url:
             break
-
     if not season_url:
-        return _cached(
-            jsonify({"season": number, "episodes": {}, "status": "no_match"}),
-            900,
-        )
+        return []
+    return sources_fs.episode_players(season_url)
+
+
+@bp.get("/title/<token>/season/<int:number>/sources")
+def season_sources(token, number):
+    """Lecteurs disponibles pour chaque episode d'une saison.
+
+    Reponse : {season, episodes: {"1": [{id, hoster, lang}], ...}, status}.
+    Onyx : une entree « Netfly » par episode diffuse, extraite au clic
+    (/v2/play/<jeton>). French-Stream : les lecteurs de la page saison.
+    """
+    ref, error = _title_or_404(token)
+    if error:
+        return error
+    try:
+        card = imdb_core.title(ref["imdb_id"])
+    except Exception:
+        log.exception("fiche IMDb en echec")
+        return jsonify({"error": "fiche indisponible"}), 502
+    if not card or card.get("kind") != "series":
+        return jsonify({"season": number, "episodes": {}, "status": "not_series"})
+
+    onyx_future = _POOL.submit(sources_onyx.find_refs, card)
+    fs_future = _POOL.submit(_fs_episode_players, card, number)
 
     by_episode = {}
-    for player in sources_fs.episode_players(season_url):
+    status = {}
+
+    try:
+        refs = onyx_future.result(timeout=25)
+    except Exception:
+        log.exception("refs Onyx en echec")
+        refs = []
+    if refs:
+        today = datetime.date.today().isoformat()
+        for ep in _season_episodes(ref["imdb_id"], number):
+            date = ep.get("air_date")
+            if date and date > today:
+                continue
+            try:
+                ep_number = int(ep.get("episode"))
+            except (TypeError, ValueError):
+                continue
+            lazy = json.dumps({"refs": refs, "s": int(number), "e": ep_number})
+            by_episode.setdefault(str(ep_number), []).append(
+                {
+                    "id": source_link.source_token(lazy, _LAZY),
+                    "provider": "netfly",
+                    "hoster": "Netfly",
+                    "lang": "VF",
+                    "auto": True,
+                }
+            )
+        status["onyx"] = "matched"
+    else:
+        status["onyx"] = "no_match" if sources_onyx.enabled() else "disabled"
+
+    try:
+        fs_players = fs_future.result(timeout=25)
+    except Exception:
+        log.exception("lecteurs French-Stream en echec")
+        fs_players = []
+    for player in fs_players:
         by_episode.setdefault(str(player["episode"]), []).append(
             {
                 "id": source_link.source_token(player["url"], player["provider"]),
@@ -310,12 +363,34 @@ def season_sources(token, number):
                 "lang": player["lang"],
             }
         )
+    status["french-stream"] = "matched" if fs_players else "no_match"
 
-    status = "matched" if by_episode else "empty"
+    overall = "matched" if by_episode else "empty"
     return _cached(
-        jsonify({"season": number, "episodes": by_episode, "status": status}),
-        900,
+        jsonify({"season": number, "episodes": by_episode, "status": overall, "providers": status}),
+        600,
     )
+
+
+def _fs_movie_links(card):
+    matches = sources_fs.match(card)
+    if not matches:
+        return [], "no_match"
+    best = matches[0]
+    links = []
+    for player in sources_fs.players(best["url"]):
+        links.append(
+            {
+                "id": source_link.source_token(player["url"], player["provider"]),
+                "provider": player["provider"],
+                "hoster": player["hoster"],
+                "lang": player["lang"],
+                "confidence": best["confidence"],
+                "type": "embed",
+                "direct": False,
+            }
+        )
+    return links, "matched"
 
 
 @bp.get("/title/<token>/sources")
@@ -331,36 +406,54 @@ def sources(token):
     if not card:
         return jsonify({"error": "titre introuvable"}), 404
 
-    matches = sources_fs.match(card)
-    status = {"french-stream": "no_match" if not matches else "matched"}
+    status = {}
     links = []
 
-    if card.get("kind") == "movie" and matches:
-        best = matches[0]
+    if card.get("kind") == "movie":
+        def onyx_movie():
+            refs = sources_onyx.find_refs(card)
+            return refs, sources_onyx.extract(refs) if refs else []
+
+        onyx_future = _POOL.submit(onyx_movie)
+        fs_future = _POOL.submit(_fs_movie_links, card)
+
         try:
-            for player in sources_fs.players(best["url"]):
-                links.append(
-                    {
-                        "id": source_link.source_token(player["url"], player["provider"]),
-                        "provider": player["provider"],
-                        "hoster": player["hoster"],
-                        "lang": player["lang"],
-                        "confidence": best["confidence"],
-                    }
-                )
+            refs, extracted = onyx_future.result(timeout=30)
+        except Exception:
+            log.exception("sources Onyx en echec")
+            refs, extracted = [], []
+        links.extend(_onyx_link(s) for s in extracted)
+        status["onyx"] = "matched" if extracted else ("no_stream" if refs else "no_match")
+
+        try:
+            fs_links, fs_status = fs_future.result(timeout=25)
         except Exception:
             log.exception("lecteurs French-Stream en echec")
-            status["french-stream"] = "error"
-    elif card.get("kind") == "series" and matches:
-        best = matches[0]
-        status["french-stream"] = "matched_seasons"
-        links = [
-            {"season": s["season"], "provider": "french-stream"}
-            for s in best.get("seasons", [])
-            if s.get("season")
-        ]
+            fs_links, fs_status = [], "error"
+        # Les flux Onyx couvrent deja les lecteurs French-Stream extraits : on
+        # n'ajoute que les hebergeurs French-Stream absents.
+        have = {(l.get("hoster") or "").lower() + "|" + (l.get("lang") or "").lower() for l in links}
+        for link in fs_links:
+            key = (link.get("hoster") or "").lower() + "|" + (link.get("lang") or "").lower()
+            if key not in have:
+                links.append(link)
+        status["french-stream"] = fs_status
+    else:
+        try:
+            matches = sources_fs.match(card)
+        except Exception:
+            matches = []
+        status["french-stream"] = "matched_seasons" if matches else "no_match"
+        status["onyx"] = "matched" if sources_onyx.find_refs(card) else "no_match"
+        if matches:
+            links = [
+                {"season": s["season"], "provider": "french-stream"}
+                for s in matches[0].get("seasons", [])
+                if s.get("season")
+            ]
 
-    return jsonify({"count": len(links), "sources": links, "status": status})
+    response = jsonify({"count": len(links), "sources": links, "status": status})
+    return _cached(response, 300)
 
 
 @bp.get("/play/<token>")
@@ -368,6 +461,25 @@ def play(token):
     source = source_link.resolve_source(token)
     if not source:
         return jsonify({"error": "source introuvable"}), 404
-    response = jsonify({"url": source["url"], "provider": source["provider"]})
+
+    provider = source["provider"]
+    url = source["url"]
+    kind = "embed"
+
+    if provider == _LAZY:
+        try:
+            spec = json.loads(url)
+            best = sources_onyx.best_direct(spec["refs"], spec.get("s", 1), spec.get("e", 1))
+        except Exception:
+            log.exception("extraction episode Onyx en echec")
+            best = None
+        if not best:
+            return jsonify({"error": "aucun flux pour cet episode"}), 404
+        url, provider, kind = best["url"], "onyx", best.get("type", "embed")
+    elif provider.startswith("onyx:"):
+        kind = provider.split(":", 1)[1]
+        provider = "onyx"
+
+    response = jsonify({"url": url, "provider": provider, "type": kind})
     response.headers["Cache-Control"] = "no-store"
     return response
