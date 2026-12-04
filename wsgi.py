@@ -7,8 +7,8 @@ Point d'entrée gunicorn : `gunicorn wsgi:app`.
    redirection la transformait en GET vide et toutes les fiches série
    répondaient « Série non trouvée ». Le domaine se règle maintenant avec
    FS_BASE_URL, sans toucher au code au prochain changement.
-3. Enregistre l'API v2 (noyau IMDb), la lecture par épisode et les détails
-   enrichis des fiches.
+3. Enregistre l'API v2 (noyau IMDb), la lecture par épisode, les détails
+   enrichis des fiches et les segments Skip Intro / Outro.
 """
 
 import logging
@@ -21,6 +21,7 @@ import modules.series as _series
 from modules.api_v2 import bp as _v2
 from modules.api_v2_episodes import bp as _v2_episodes
 from modules.api_v2_extra import bp as _v2_extra
+from modules.api_v2_skip import bp as _v2_skip
 
 log = logging.getLogger("netfly.wsgi")
 
@@ -41,6 +42,6 @@ def _patch_domain(module, extra_paths):
 _patch_domain(_movies, {"FILMS_URL": "/films/top-film/"})
 _patch_domain(_series, {"SERIES_URL": "/s-tv/sries-du-moment/"})
 
-for blueprint in (_v2, _v2_episodes, _v2_extra):
+for blueprint in (_v2, _v2_episodes, _v2_extra, _v2_skip):
     if blueprint.name not in app.blueprints:
         app.register_blueprint(blueprint)
