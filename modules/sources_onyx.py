@@ -35,6 +35,13 @@ _SOURCES_CACHE = {}
 _SEARCH_TTL = 6 * 3600
 _SOURCES_TTL = 20 * 60  # les flux Uqload/Vidzy expirent en ~4 h, on reste large
 
+# Mots vides frequents dans les titres francais : ils ne prouvent aucune
+# correspondance a eux seuls (« de », « la », « the »...).
+_STOP = {
+    "de", "du", "des", "la", "le", "les", "l", "un", "une", "et", "a", "au",
+    "aux", "the", "of", "and", "en", "dans", "sur",
+}
+
 
 def enabled():
     return bool(_BASE and _KEY)
@@ -45,6 +52,46 @@ def _norm(text):
     text = "".join(c for c in text if not unicodedata.combining(c)).lower()
     text = re.sub(r"[^a-z0-9]+", " ", text)
     return " ".join(text.split())
+
+
+def _words(text):
+    return [w for w in _norm(text).split() if w and w not in _STOP]
+
+
+def _titles_match(site_title, wanted_titles):
+    """Le titre d'une entree Onyx correspond-il a la fiche IMDb ?
+
+    Onyx indexe les titres tels que les sites les ecrivent. TMDB rend
+    « Souvenirs de Gravity Falls » quand IMDb dit « Gravity Falls » : une
+    egalite stricte rejetait l'entree et la serie devenait injouable.
+    """
+    site = _norm(site_title)
+    if not site:
+        return False
+
+    for wanted in wanted_titles:
+        if not wanted:
+            continue
+        if site == wanted:
+            return True
+        # « Gravity Falls » / « Gravity Falls: Forever After »
+        if site.startswith(wanted + " ") or wanted.startswith(site + " "):
+            return True
+
+    site_words = _words(site_title)
+    if not site_words:
+        return False
+    for wanted in wanted_titles:
+        want_words = _words(wanted)
+        if not want_words:
+            continue
+        small, big = (want_words, site_words) if len(want_words) <= len(site_words) else (site_words, want_words)
+        if not set(small).issubset(set(big)):
+            continue
+        # Garde-fou : « Elle » inclus dans « Elle et lui » ne doit rien prouver.
+        if any(len(w) >= 4 for w in small):
+            return True
+    return False
 
 
 def _get(path, params, timeout):
@@ -81,7 +128,9 @@ def find_refs(card):
     """Toutes les refs Onyx correspondant a la fiche (titre + type + annee).
 
     Plusieurs entrees peuvent correspondre au meme titre (ex. MobLand chez
-    Frembed et chez French-Stream) : on fusionne leurs refs.
+    Frembed et chez French-Stream) : on fusionne leurs refs. Les deux titres
+    (original et localise) sont interroges, car l'un peut repondre la ou
+    l'autre echoue.
     """
     if not enabled() or not card:
         return []
@@ -92,9 +141,12 @@ def find_refs(card):
 
     refs = []
     seen = set()
+    queries = []
     for query in [card.get("original_title"), card.get("title")]:
-        if not query:
-            continue
+        if query and query not in queries:
+            queries.append(query)
+
+    for query in queries:
         try:
             entries = _search(query)
         except Exception:
@@ -104,7 +156,7 @@ def find_refs(card):
             is_tv = (entry.get("kind") or "") != "movie"
             if is_tv != want_tv:
                 continue
-            if _norm(entry.get("title")) not in names:
+            if not _titles_match(entry.get("title"), names):
                 continue
             entry_year = _year(entry.get("year"))
             # Les series durent plusieurs annees : tolerance plus large.
@@ -116,8 +168,9 @@ def find_refs(card):
                     continue
                 seen.add(key)
                 refs.append(ref)
-        if refs:
-            break
+
+    if not refs:
+        log.info("Onyx : aucune entree pour %r (%s)", queries, "tv" if want_tv else "film")
     return refs
 
 
