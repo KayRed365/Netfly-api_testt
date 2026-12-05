@@ -2,8 +2,14 @@
 Sources extraites par Onyx, rattachees a la fiche canonique IMDb.
 
 Onyx sait deja faire ce que fait le Netfly Player autonome :
-  /catalog/search?q=...      -> entrees (film / tv) avec leurs refs providers
-  /catalog/sources?refs=...  -> flux extraits (HLS / MP4 directs, ou embed)
+  /catalog/search?q=...[&group=anime]  -> entrees (film / tv) avec leurs refs providers
+  /catalog/sources?refs=...            -> flux extraits (HLS / MP4 directs, ou embed)
+
+Onyx separe ses fournisseurs en deux groupes : « vod » (Frembed, French-Stream)
+et « anime » (Anime-Sama, dont les lecteurs Ansembed). Sans group=anime, les
+refs Anime-Sama n'arrivaient jamais ici : Gravity Falls, Black Clover...
+perdaient Ansembed et l'Uqload d'Anime-Sama. On interroge donc les DEUX
+groupes et on fusionne les refs.
 
 On l'interroge cote serveur avec la cle d'Onyx (ONYX_KEY), jamais exposee au
 navigateur. Le navigateur ne recoit que des jetons nf_... (voir source_link).
@@ -34,6 +40,8 @@ _SEARCH_CACHE = {}
 _SOURCES_CACHE = {}
 _SEARCH_TTL = 6 * 3600
 _SOURCES_TTL = 20 * 60  # les flux Uqload/Vidzy expirent en ~4 h, on reste large
+
+_GROUPS = ("vod", "anime")
 
 # Mots vides frequents dans les titres francais : ils ne prouvent aucune
 # correspondance a eux seuls (« de », « la », « the »...).
@@ -107,13 +115,20 @@ def _get(path, params, timeout):
     return response.json()
 
 
-def _search(query):
-    hit = _SEARCH_CACHE.get(query)
+def _search(query, group="vod"):
+    cache_key = (group, query)
+    hit = _SEARCH_CACHE.get(cache_key)
     if hit and time.time() - hit[0] < _SEARCH_TTL:
         return hit[1]
-    data = _get("/catalog/search", {"q": query}, timeout=10)
+    params = {"q": query}
+    if group == "anime":
+        params["group"] = "anime"
+    data = _get("/catalog/search", params, timeout=12)
     entries = data.get("entries") or []
-    _SEARCH_CACHE[query] = (time.time(), entries)
+    # On ne garde pas en cache un resultat vide : une panne passagere d'un
+    # miroir ne doit pas priver le titre de ses sources pendant 6 h.
+    if entries:
+        _SEARCH_CACHE[cache_key] = (time.time(), entries)
     return entries
 
 
@@ -128,9 +143,9 @@ def find_refs(card):
     """Toutes les refs Onyx correspondant a la fiche (titre + type + annee).
 
     Plusieurs entrees peuvent correspondre au meme titre (ex. MobLand chez
-    Frembed et chez French-Stream) : on fusionne leurs refs. Les deux titres
-    (original et localise) sont interroges, car l'un peut repondre la ou
-    l'autre echoue.
+    Frembed et chez French-Stream, Gravity Falls chez Frembed et Anime-Sama) :
+    on fusionne leurs refs. Les deux titres (original et localise) sont
+    interroges dans les deux groupes Onyx (vod et anime).
     """
     if not enabled() or not card:
         return []
@@ -146,28 +161,31 @@ def find_refs(card):
         if query and query not in queries:
             queries.append(query)
 
-    for query in queries:
-        try:
-            entries = _search(query)
-        except Exception:
-            log.warning("recherche Onyx en echec pour %r", query, exc_info=True)
-            continue
-        for entry in entries:
-            is_tv = (entry.get("kind") or "") != "movie"
-            if is_tv != want_tv:
+    for group in _GROUPS:
+        for query in queries:
+            try:
+                entries = _search(query, group)
+            except Exception:
+                log.warning("recherche Onyx (%s) en echec pour %r", group, query, exc_info=True)
                 continue
-            if not _titles_match(entry.get("title"), names):
-                continue
-            entry_year = _year(entry.get("year"))
-            # Les series durent plusieurs annees : tolerance plus large.
-            if year and entry_year and abs(entry_year - year) > (8 if want_tv else 1):
-                continue
-            for ref in entry.get("refs") or []:
-                key = (ref.get("provider"), str(ref.get("id")))
-                if key in seen:
+            for entry in entries:
+                is_tv = (entry.get("kind") or "") != "movie"
+                # Anime-Sama classe tout en « tv », y compris les films :
+                # on ne filtre pas le type pour le groupe anime.
+                if group == "vod" and is_tv != want_tv:
                     continue
-                seen.add(key)
-                refs.append(ref)
+                if not _titles_match(entry.get("title"), names):
+                    continue
+                entry_year = _year(entry.get("year"))
+                # Les series durent plusieurs annees : tolerance plus large.
+                if year and entry_year and abs(entry_year - year) > (8 if want_tv else 1):
+                    continue
+                for ref in entry.get("refs") or []:
+                    key = (ref.get("provider"), str(ref.get("id")))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    refs.append(ref)
 
     if not refs:
         log.info("Onyx : aucune entree pour %r (%s)", queries, "tv" if want_tv else "film")
@@ -176,7 +194,9 @@ def find_refs(card):
 
 def _rank(source):
     kind = source.get("type")
-    return {"hls": 0, "mp4": 1}.get(kind, 2)
+    base = {"hls": 0, "mp4": 1}.get(kind, 2)
+    # A type egal, un flux multi-qualites (master HLS) passe devant.
+    return (base, 0 if source.get("multi_quality") else 1)
 
 
 def extract(refs, season=1, episode=1):
@@ -192,7 +212,7 @@ def extract(refs, season=1, episode=1):
         data = _get(
             "/catalog/sources",
             {"refs": json.dumps(refs), "sa": season, "epi": episode},
-            timeout=22,
+            timeout=28,
         )
     except Exception:
         log.warning("extraction Onyx en echec", exc_info=True)
@@ -215,10 +235,18 @@ def extract(refs, season=1, episode=1):
                 "lang": (source.get("lang") or source.get("version") or "").upper() or None,
                 "quality": source.get("quality"),
                 "type": source.get("type") or "embed",
+                # Master HLS : le Player propose les variantes (1080p/720p/...)
+                # dans le menu Qualite a partir du manifeste.
+                "multi_quality": bool(source.get("multiQuality")) or (
+                    source.get("type") == "hls" and "master" in url
+                ),
+                "referer": source.get("referer"),
+                "requires_relay": bool(source.get("requiresRelay")),
             }
         )
     out.sort(key=_rank)
-    _SOURCES_CACHE[cache_key] = (time.time(), out)
+    if out:
+        _SOURCES_CACHE[cache_key] = (time.time(), out)
     return out
 
 
