@@ -11,6 +11,12 @@ refs Anime-Sama n'arrivaient jamais ici : Gravity Falls, Black Clover...
 perdaient Ansembed et l'Uqload d'Anime-Sama. On interroge donc les DEUX
 groupes et on fusionne les refs.
 
+Films Anime-Sama : le site range le film sous la meme fiche que la serie
+(/catalogue/black-clover/film/vostfr/) et classe tout en « tv ». Sans
+indication, Onyx chargeait /saison1/ et jouait l'episode 1. Quand la fiche
+IMDb est un film, les refs du groupe anime partent donc avec kind=movie :
+le provider Anime-Sama lit alors le panneau film.
+
 On l'interroge cote serveur avec la cle d'Onyx (ONYX_KEY), jamais exposee au
 navigateur. Le navigateur ne recoit que des jetons nf_... (voir source_link).
 
@@ -177,14 +183,21 @@ def find_refs(card):
                 if not _titles_match(entry.get("title"), names):
                     continue
                 entry_year = _year(entry.get("year"))
-                # Les series durent plusieurs annees : tolerance plus large.
-                if year and entry_year and abs(entry_year - year) > (8 if want_tv else 1):
-                    continue
+                # Groupe anime + film : l'annee de la fiche Anime-Sama est
+                # celle de la SERIE (Black Clover 2017 pour le film de 2023),
+                # elle ne prouve rien. Ailleurs, les series tolerent 8 ans.
+                if not (group == "anime" and not want_tv):
+                    if year and entry_year and abs(entry_year - year) > (8 if want_tv else 1):
+                        continue
                 for ref in entry.get("refs") or []:
                     key = (ref.get("provider"), str(ref.get("id")))
                     if key in seen:
                         continue
                     seen.add(key)
+                    ref = dict(ref)
+                    if group == "anime" and not want_tv:
+                        # Le provider Anime-Sama lit alors /film/<langue>/.
+                        ref["kind"] = "movie"
                     refs.append(ref)
 
     if not refs:
