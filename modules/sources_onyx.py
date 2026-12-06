@@ -17,6 +17,13 @@ indication, Onyx chargeait /saison1/ et jouait l'episode 1. Quand la fiche
 IMDb est un film, les refs du groupe anime partent donc avec kind=movie :
 le provider Anime-Sama lit alors le panneau film.
 
+Spin-offs : « Vikings: Valhalla » commence par « Vikings ». L'ancien test de
+prefixe les fusionnait, et une source Vidzy de Valhalla s'affichait sur
+Vikings S1E1. On ne tolere plus un suffixe que s'il ne designe pas une autre
+oeuvre : une fiche qui existe elle-meme au catalogue IMDb (sibling) ou un
+titre au format « X: Y » / « X - Y » est rejete. Les variantes localisees
+sans sous-titre (« Souvenirs de Gravity Falls ») passent toujours.
+
 On l'interroge cote serveur avec la cle d'Onyx (ONYX_KEY), jamais exposee au
 navigateur. Le navigateur ne recoit que des jetons nf_... (voir source_link).
 
@@ -56,6 +63,13 @@ _STOP = {
     "aux", "the", "of", "and", "en", "dans", "sur",
 }
 
+# Mots qu'un site ajoute sans changer d'oeuvre (« Gravity Falls (2012) »,
+# « Vikings saison 1 », « Vikings VF »). Tout autre mot en plus est suspect.
+_NEUTRAL_EXTRA = {
+    "saison", "season", "serie", "series", "tv", "vf", "vostfr", "vo", "integrale",
+    "complete", "hd", "fr", "french", "souvenirs", "la", "le", "les", "de",
+}
+
 
 def enabled():
     return bool(_BASE and _KEY)
@@ -72,15 +86,36 @@ def _words(text):
     return [w for w in _norm(text).split() if w and w not in _STOP]
 
 
-def _titles_match(site_title, wanted_titles):
+def _has_subtitle(raw, wanted_norm):
+    """« Vikings: Valhalla » / « Vikings - Valhalla » apres le titre voulu."""
+    raw = (raw or "").strip()
+    if not raw:
+        return False
+    head = re.split(r"\s*[:\u2013\u2014-]\s+|\s*:\s*", raw, maxsplit=1)
+    if len(head) < 2:
+        return False
+    return _norm(head[0]) == wanted_norm and bool(_norm(head[1]))
+
+
+def _extra_words_ok(site_words, want_words):
+    extra = [w for w in site_words if w not in set(want_words)]
+    extra = [w for w in extra if not w.isdigit()]
+    return all(w in _NEUTRAL_EXTRA for w in extra)
+
+
+def _titles_match(site_title, wanted_titles, siblings=()):
     """Le titre d'une entree Onyx correspond-il a la fiche IMDb ?
 
     Onyx indexe les titres tels que les sites les ecrivent. TMDB rend
     « Souvenirs de Gravity Falls » quand IMDb dit « Gravity Falls » : une
-    egalite stricte rejetait l'entree et la serie devenait injouable.
+    egalite stricte rejetait l'entree. Mais « Vikings: Valhalla » ne doit
+    jamais etre pris pour « Vikings ».
     """
     site = _norm(site_title)
     if not site:
+        return False
+    if site in siblings:
+        # Le site renvoie le titre exact d'une AUTRE fiche du catalogue.
         return False
 
     for wanted in wanted_titles:
@@ -88,9 +123,8 @@ def _titles_match(site_title, wanted_titles):
             continue
         if site == wanted:
             return True
-        # « Gravity Falls » / « Gravity Falls: Forever After »
-        if site.startswith(wanted + " ") or wanted.startswith(site + " "):
-            return True
+        if _has_subtitle(site_title, wanted):
+            return False
 
     site_words = _words(site_title)
     if not site_words:
@@ -99,11 +133,17 @@ def _titles_match(site_title, wanted_titles):
         want_words = _words(wanted)
         if not want_words:
             continue
-        small, big = (want_words, site_words) if len(want_words) <= len(site_words) else (site_words, want_words)
-        if not set(small).issubset(set(big)):
+        if not set(want_words).issubset(set(site_words)):
+            # Le site est plus court que le titre voulu : seulement si le
+            # titre voulu n'ajoute que des mots neutres.
+            if set(site_words).issubset(set(want_words)) and _extra_words_ok(want_words, site_words):
+                if any(len(w) >= 4 for w in site_words):
+                    return True
+            continue
+        if not _extra_words_ok(site_words, want_words):
             continue
         # Garde-fou : « Elle » inclus dans « Elle et lui » ne doit rien prouver.
-        if any(len(w) >= 4 for w in small):
+        if any(len(w) >= 4 for w in want_words):
             return True
     return False
 
@@ -152,6 +192,10 @@ def find_refs(card):
     Frembed et chez French-Stream, Gravity Falls chez Frembed et Anime-Sama) :
     on fusionne leurs refs. Les deux titres (original et localise) sont
     interroges dans les deux groupes Onyx (vod et anime).
+
+    card["siblings"] (optionnel) : titres normalises d'autres fiches proches
+    (ex. « vikings valhalla » quand on cherche « Vikings »). Une entree Onyx
+    qui porte exactement l'un de ces titres est ecartee.
     """
     if not enabled() or not card:
         return []
@@ -159,6 +203,8 @@ def find_refs(card):
     year = _year(card.get("year"))
     names = {_norm(card.get("title")), _norm(card.get("original_title"))}
     names.discard("")
+    siblings = {_norm(s) for s in (card.get("siblings") or [])} - names
+    siblings.discard("")
 
     refs = []
     seen = set()
@@ -180,15 +226,21 @@ def find_refs(card):
                 # on ne filtre pas le type pour le groupe anime.
                 if group == "vod" and is_tv != want_tv:
                     continue
-                if not _titles_match(entry.get("title"), names):
+                if not _titles_match(entry.get("title"), names, siblings):
                     continue
                 entry_year = _year(entry.get("year"))
                 # Groupe anime + film : l'annee de la fiche Anime-Sama est
                 # celle de la SERIE (Black Clover 2017 pour le film de 2023),
-                # elle ne prouve rien. Ailleurs, les series tolerent 8 ans.
+                # elle ne prouve rien. Ailleurs, les series tolerent 8 ans,
+                # mais un ecart > 4 ans sur un titre non identique est refuse
+                # (Vikings 2013 vs Vikings: Valhalla 2022).
                 if not (group == "anime" and not want_tv):
-                    if year and entry_year and abs(entry_year - year) > (8 if want_tv else 1):
-                        continue
+                    if year and entry_year:
+                        gap = abs(entry_year - year)
+                        exact = _norm(entry.get("title")) in names
+                        limit = (8 if exact else 4) if want_tv else 1
+                        if gap > limit:
+                            continue
                 for ref in entry.get("refs") or []:
                     key = (ref.get("provider"), str(ref.get("id")))
                     if key in seen:
@@ -212,6 +264,14 @@ def _rank(source):
     return (base, 0 if source.get("multi_quality") else 1)
 
 
+def _dedupe_key(source):
+    """Deux embeds identiques d'un meme hebergeur ne font qu'une source."""
+    url = source.get("url") or ""
+    m = re.search(r"/(?:e|d|v|f|embed-)?([A-Za-z0-9]{8,})(?:\.html)?(?:[/?#]|$)", url.split("//", 1)[-1].split("/", 1)[-1] if "/" in url else url)
+    file_id = m.group(1) if m else url
+    return ((source.get("hoster") or "").lower(), (source.get("lang") or ""), file_id, source.get("type"))
+
+
 def extract(refs, season=1, episode=1):
     """Flux extraits pour des refs. Liste triee : HLS, puis MP4, puis embeds."""
     if not enabled() or not refs:
@@ -233,6 +293,7 @@ def extract(refs, season=1, episode=1):
 
     out = []
     seen = set()
+    seen_keys = set()
     for source in data.get("sources") or []:
         url = source.get("url")
         if not url or source.get("success") is False or _DECOY.search(url):
@@ -240,23 +301,26 @@ def extract(refs, season=1, episode=1):
         if url in seen:
             continue
         seen.add(url)
-        out.append(
-            {
-                "url": url,
-                "provider": source.get("provider") or "onyx",
-                "hoster": source.get("hoster") or "Source",
-                "lang": (source.get("lang") or source.get("version") or "").upper() or None,
-                "quality": source.get("quality"),
-                "type": source.get("type") or "embed",
-                # Master HLS : le Player propose les variantes (1080p/720p/...)
-                # dans le menu Qualite a partir du manifeste.
-                "multi_quality": bool(source.get("multiQuality")) or (
-                    source.get("type") == "hls" and "master" in url
-                ),
-                "referer": source.get("referer"),
-                "requires_relay": bool(source.get("requiresRelay")),
-            }
-        )
+        item = {
+            "url": url,
+            "provider": source.get("provider") or "onyx",
+            "hoster": source.get("hoster") or "Source",
+            "lang": (source.get("lang") or source.get("version") or "").upper() or None,
+            "quality": source.get("quality"),
+            "type": source.get("type") or "embed",
+            # Master HLS : le Player propose les variantes (1080p/720p/...)
+            # dans le menu Qualite a partir du manifeste.
+            "multi_quality": bool(source.get("multiQuality")) or (
+                source.get("type") == "hls" and "master" in url
+            ),
+            "referer": source.get("referer"),
+            "requires_relay": bool(source.get("requiresRelay")),
+        }
+        key = _dedupe_key(item)
+        if item["type"] == "embed" and key in seen_keys:
+            continue
+        seen_keys.add(key)
+        out.append(item)
     out.sort(key=_rank)
     if out:
         _SOURCES_CACHE[cache_key] = (time.time(), out)
