@@ -12,10 +12,13 @@ jobs:
   cleanup:
     runs-on: ubuntu-latest
     steps:
-      - name: Close stale PRs
+      - name: Close stale PRs and delete their branches
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for pr in 7 1; do
-            gh pr close "$pr" -R "$GITHUB_REPOSITORY" --delete-branch -c "Obsolete, superseded by later merged work. Closing for cleanup." || true
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$pr" -f state=closed || true
+          done
+          for b in feat/episode-sources security/sprint-0; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$b" || true
           done
