@@ -9,6 +9,15 @@ répond 301 vers french-stream.net, et une redirection transforme un POST en GET
 ce qui vidait la recherche et provoquait « Série non trouvée » sur toutes les
 fiches. Vérifié le 2026-12-01 : en .net, la recherche POST renvoie bien les
 résultats attendus.
+
+Homonymes (Cowboy Bebop) : l'anime de 1998 et la série live-action Netflix de
+2021 portent exactement le même titre. Quand le site n'affiche pas d'année,
+l'ancien filtre laissait passer les deux, et l'épisode 1 de la version Netflix
+(~50 min) apparaissait comme source de l'épisode 1 de l'anime. Désormais :
+  - si au moins un candidat au titre exact a une année compatible, tous les
+    candidats au même titre sans année ou à l'année incompatible sont écartés ;
+  - si plusieurs candidats au même titre n'ont aucune année, aucun n'est
+    retenu : mieux vaut aucune source qu'un mauvais épisode.
 """
 
 import html
@@ -144,10 +153,6 @@ def search(query, limit=12):
 def _year_gap_ok(wanted_kind, wanted_year, item_year, exact_title):
     """Refuse les homonymes distants : Cowboy Bebop 1998 ≠ Cowboy Bebop 2021.
 
-    L'ancien scoring retirait seulement 0.25 à un titre exact avec une année très
-    éloignée : 0.90 - 0.25 = 0.65, au-dessus du seuil 0.60. La série live-action
-    Netflix (2021, épisodes de ~50 min) était donc rattachée à l'anime de 1998,
-    et son épisode 1 apparaissait comme source de l'anime.
     Tolérance : séries 4 ans si titre exact (année de fin affichée par certains
     sites), 1 an sinon ; films 1 an si titre exact, 0 sinon.
     """
@@ -157,6 +162,34 @@ def _year_gap_ok(wanted_kind, wanted_year, item_year, exact_title):
     if wanted_kind == "series":
         return gap <= (4 if exact_title else 1)
     return gap <= (1 if exact_title else 0)
+
+
+def _drop_ambiguous_homonyms(matched, wanted_year):
+    """Écarte les homonymes dont l'année ne prouve rien.
+
+    Pour chaque titre normalisé :
+      - un candidat daté et compatible existe -> on garde seulement les datés ;
+      - plusieurs candidats sans année -> ambiguïté, on ne garde rien ;
+      - un seul candidat sans année -> on le garde (aucun homonyme connu).
+    """
+    by_title = {}
+    for item in matched:
+        by_title.setdefault(item["title_norm"], []).append(item)
+
+    kept = []
+    for title_norm, group in by_title.items():
+        dated = [i for i in group if i.get("year")]
+        undated = [i for i in group if not i.get("year")]
+        if dated and wanted_year:
+            kept.extend(dated)
+            if undated:
+                log.info("homonymes sans année écartés pour %r : %d", title_norm, len(undated))
+            continue
+        if len(group) > 1 and not dated:
+            log.info("homonymes indiscernables pour %r : aucun retenu", title_norm)
+            continue
+        kept.extend(group)
+    return kept
 
 
 def match(imdb_card, limit=12):
@@ -210,6 +243,7 @@ def match(imdb_card, limit=12):
             item["match_method"] = "title_year"
             matched.append(item)
 
+    matched = _drop_ambiguous_homonyms(matched, wanted_year)
     matched.sort(key=lambda item: item["confidence"], reverse=True)
     return matched
 
@@ -221,9 +255,8 @@ _SERIE_ID_RE = re.compile(r"/(\d+)-")
 def players(page_url, timeout=15):
     """Lecteurs disponibles pour une page film du site.
 
-    Vérifié le 2026-12-01 : /engine/ajax/film_api.php?id=<newsid> renvoie un JSON
-    groupé par hébergeur puis par version (default, vostfr, vff…). Cet endpoint
-    remplace l'analyse du HTML, bien plus fragile.
+    /engine/ajax/film_api.php?id=<newsid> renvoie un JSON groupé par hébergeur
+    puis par version (default, vostfr, vff…).
     """
     page = requests.get(page_url, headers=HEADERS, timeout=timeout)
     page.raise_for_status()
@@ -271,12 +304,7 @@ def _serie_id(season_url, page_text=None):
 
 
 def episode_players(season_url, timeout=15):
-    """Lecteurs épisode par épisode pour une page saison.
-
-    /engine/ajax/episodes_api.php?id=<serie_id> renvoie un JSON groupé par
-    version (vf, vostfr, vo) puis par numéro d'épisode puis par hébergeur.
-    Retourne [{episode, lang, hoster, url}], trié par numéro d'épisode.
-    """
+    """Lecteurs épisode par épisode pour une page saison."""
     identifier = _serie_id(season_url)
     if not identifier:
         try:
