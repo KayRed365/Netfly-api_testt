@@ -141,6 +141,24 @@ def search(query, limit=12):
     return results
 
 
+def _year_gap_ok(wanted_kind, wanted_year, item_year, exact_title):
+    """Refuse les homonymes distants : Cowboy Bebop 1998 ≠ Cowboy Bebop 2021.
+
+    L'ancien scoring retirait seulement 0.25 à un titre exact avec une année très
+    éloignée : 0.90 - 0.25 = 0.65, au-dessus du seuil 0.60. La série live-action
+    Netflix (2021, épisodes de ~50 min) était donc rattachée à l'anime de 1998,
+    et son épisode 1 apparaissait comme source de l'anime.
+    Tolérance : séries 4 ans si titre exact (année de fin affichée par certains
+    sites), 1 an sinon ; films 1 an si titre exact, 0 sinon.
+    """
+    if not wanted_year or not item_year:
+        return True
+    gap = abs(int(item_year) - int(wanted_year))
+    if wanted_kind == "series":
+        return gap <= (4 if exact_title else 1)
+    return gap <= (1 if exact_title else 0)
+
+
 def match(imdb_card, limit=12):
     """Rattache les résultats du site à une fiche IMDb, avec un score de confiance.
 
@@ -166,7 +184,8 @@ def match(imdb_card, limit=12):
         if item["kind"] != wanted_kind:
             continue
         confidence = 0.0
-        if item["title_norm"] in wanted_norms:
+        exact_title = item["title_norm"] in wanted_norms
+        if exact_title:
             confidence = 0.90
         elif any(
             item["title_norm"].startswith(norm) or norm.startswith(item["title_norm"])
@@ -174,6 +193,9 @@ def match(imdb_card, limit=12):
         ):
             confidence = 0.70
         else:
+            continue
+
+        if not _year_gap_ok(wanted_kind, wanted_year, item.get("year"), exact_title):
             continue
 
         if wanted_year and item.get("year"):
@@ -254,10 +276,6 @@ def episode_players(season_url, timeout=15):
     /engine/ajax/episodes_api.php?id=<serie_id> renvoie un JSON groupé par
     version (vf, vostfr, vo) puis par numéro d'épisode puis par hébergeur.
     Retourne [{episode, lang, hoster, url}], trié par numéro d'épisode.
-
-    C'est ce qui manquait pour rendre les séries jouables : la fiche ne savait
-    que « cette saison existe chez la source », sans jamais descendre au niveau
-    de l'épisode.
     """
     identifier = _serie_id(season_url)
     if not identifier:
