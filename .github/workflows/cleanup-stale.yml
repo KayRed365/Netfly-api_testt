@@ -1,0 +1,21 @@
+name: Cleanup stale PRs
+on:
+  workflow_dispatch:
+  push:
+    branches: [chore/close-stale]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close stale PRs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for pr in 7 1; do
+            gh pr close "$pr" -R "$GITHUB_REPOSITORY" --delete-branch -c "Obsolete, superseded by later merged work. Closing for cleanup." || true
+          done
