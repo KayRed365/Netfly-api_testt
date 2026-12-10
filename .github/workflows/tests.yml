@@ -1,0 +1,40 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Diagnostic imports
+        run: |
+          python -c "import sys; print(sys.version)"
+          python -c "from modules import kids_gate; print('kids_gate OK')"
+          python -c "from modules import imdb_extra; print('imdb_extra OK', sorted(imdb_extra.KIDS_CHARTS))"
+      - name: Collecte des tests
+        run: python -m pytest --collect-only -q tests/
+      - name: Run tests
+        run: python -m pytest -v -ra tests/ 2>&1 | tee pytest.log
+      - name: Resume
+        if: always()
+        run: tail -n 5 pytest.log || true
