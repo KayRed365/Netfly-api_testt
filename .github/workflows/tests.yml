@@ -8,6 +8,8 @@ on:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,5 +20,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest
+      - name: Diagnostic imports
+        run: |
+          python -c "import sys; print(sys.version)"
+          ls -la modules | head -40
+          python -c "from modules import kids_gate; print('kids_gate OK')"
+          python -c "from modules import imdb_extra; print('imdb_extra OK', sorted(imdb_extra.KIDS_CHARTS))"
       - name: Run tests
-        run: pytest -v tests/
+        run: python -m pytest -v tests/
