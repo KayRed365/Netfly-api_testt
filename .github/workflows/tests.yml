@@ -4,10 +4,16 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       PYTHONPATH: ${{ github.workspace }}
     steps:
@@ -23,8 +29,12 @@ jobs:
       - name: Diagnostic imports
         run: |
           python -c "import sys; print(sys.version)"
-          ls -la modules | head -40
           python -c "from modules import kids_gate; print('kids_gate OK')"
           python -c "from modules import imdb_extra; print('imdb_extra OK', sorted(imdb_extra.KIDS_CHARTS))"
+      - name: Collecte des tests
+        run: python -m pytest --collect-only -q tests/
       - name: Run tests
-        run: python -m pytest -v tests/
+        run: python -m pytest -v -ra tests/ 2>&1 | tee pytest.log
+      - name: Resume
+        if: always()
+        run: tail -n 5 pytest.log || true
