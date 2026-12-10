@@ -7,6 +7,7 @@ d'ID IMDb ni d'URL de site source : uniquement des jetons Netfly (nf_...).
 
   GET /v2/trending?kind=movie|series&limit=24
   GET /v2/charts?name=popular_movies|popular_series|top_movies|top_series
+                       |kids_animation|kids_pixar|kids_cartoons
   GET /v2/search?q=...&kind=movie|series
   GET /v2/suggestions                (mots-cles chauds, avec niveau ultra/hot)
   GET /v2/title/<id>
@@ -15,6 +16,10 @@ d'ID IMDb ni d'URL de site source : uniquement des jetons Netfly (nf_...).
   GET /v2/title/<id>/season/<n>/sources   (lecteurs par episode)
   GET /v2/title/<id>/sources
   GET /v2/play/<jeton>
+
+Profil Enfant (trending, charts, search) : parametres kids=1 et max_age=N.
+Le filtre est applique COTE SERVEUR : un titre au-dessus de l'age ne quitte
+jamais l'API, son affiche ne descend donc pas au navigateur. Voir kids_gate.py.
 
 Sources : Onyx (flux extraits Uqload, Vidzy... en HLS/MP4 directs, comme le
 Netfly Player autonome) en premier, French-Stream en complement.
@@ -31,11 +36,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from flask import Blueprint, jsonify, request
 
-from . import imdb_core, imdb_extra, source_link, sources_fs, sources_onyx, translate, tvmaze
+from . import imdb_core, imdb_extra, kids_gate, source_link, sources_fs, sources_onyx, translate, tvmaze
 
 log = logging.getLogger("netfly.v2")
 bp = Blueprint("v2", __name__, url_prefix="/v2")
 _POOL = ThreadPoolExecutor(max_workers=6)
+# Pool dedie au controle de classification Enfant : evite de saturer _POOL,
+# deja utilise par les sources.
+_KIDS_POOL = ThreadPoolExecutor(max_workers=8)
 
 _JUNK_TYPES = {"short", "video", "videoGame", "musicVideo", "tvSpecial"}
 _LANGS = {"fr", "en", "es", "de", "it"}
@@ -71,6 +79,13 @@ def _cached(response, seconds):
     return response
 
 
+def _private(response):
+    """Reponse filtree par profil : jamais en cache partage."""
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "*"
+    return response
+
+
 def _title_or_404(token):
     ref = source_link.resolve_title(token)
     if not ref:
@@ -83,6 +98,42 @@ def _limit(default):
         return int(request.args.get("limit", default))
     except ValueError:
         return default
+
+
+def _kids_filter(cards, max_age):
+    """Applique la barriere Enfant a une liste de cartes brutes (avec imdb_id).
+
+    1. Garde-fou par genre (immediat).
+    2. Classification stricte : fiche complete lue en parallele (cache 24 h cote
+       imdb_core), on ne garde que les titres dont l'age requis <= max_age.
+       Un titre dont la fiche echoue est ecarte (en cas de doute, on cache).
+    """
+    if max_age is None:
+        return cards
+    cards = kids_gate.filter_cards_by_genre(cards, max_age)
+
+    def allowed(card):
+        imdb_id = card.get("imdb_id")
+        if not imdb_id:
+            return False
+        try:
+            details = imdb_core.title(imdb_id)
+        except Exception:
+            return False
+        return bool(details) and kids_gate.title_allowed(details, max_age)
+
+    verdicts = list(_KIDS_POOL.map(allowed, cards))
+    return [c for c, ok in zip(cards, verdicts) if ok]
+
+
+def _respond_list(payload_key, value, cards, ttl, max_age):
+    items = source_link.remember_titles(cards)
+    body = {payload_key: value, "count": len(items), "items": items}
+    if max_age is not None:
+        body["kids"] = True
+        body["max_age"] = max_age
+        return _private(jsonify(body))
+    return _cached(jsonify(body), ttl)
 
 
 def _onyx_link(source):
@@ -101,40 +152,50 @@ def _onyx_link(source):
 @bp.get("/trending")
 def trending():
     kind = _kind_arg() or "movie"
+    max_age = kids_gate.wants_kids_gate()
     try:
-        cards = imdb_core.trending(kind, limit=_limit(24))
+        # En mode Enfant on demande plus large : le filtre en retire beaucoup.
+        cards = imdb_core.trending(kind, limit=50 if max_age is not None else _limit(24))
     except Exception:
         log.exception("trending IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
+    cards = _kids_filter(cards, max_age)[: _limit(24)]
     translate.translate_fields(cards, ["synopsis"], _lang())
-    items = source_link.remember_titles(cards)
-    return _cached(jsonify({"kind": kind, "count": len(items), "items": items}), 1800)
+    return _respond_list("kind", kind, cards, 1800, max_age)
 
 
 @bp.get("/charts")
 def charts():
     name = (request.args.get("name") or "popular_movies").lower()
+    max_age = kids_gate.wants_kids_gate()
+    # Les rangees Enfant sont toujours servies filtrees, meme sans kids=1.
+    if name in imdb_extra.KIDS_CHARTS and max_age is None:
+        max_age = 12
     try:
         cards = imdb_extra.chart(name, limit=_limit(40))
     except ValueError:
-        return jsonify({"error": "classement inconnu", "available": sorted(imdb_extra.CHARTS)}), 400
+        return jsonify({"error": "classement inconnu", "available": sorted(imdb_extra.ALL_CHARTS)}), 400
     except Exception:
         log.exception("chart IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
+    cards = _kids_filter(cards, max_age)
     translate.translate_fields(cards, ["synopsis"], _lang())
-    items = source_link.remember_titles(cards)
-    return _cached(jsonify({"name": name, "count": len(items), "items": items}), 3600)
+    return _respond_list("name", name, cards, 3600, max_age)
 
 
 @bp.get("/suggestions")
 def suggestions():
     """Mots-cles chauds pour la page Recherche (3 premiers « ultra », suite « hot »)."""
+    max_age = kids_gate.wants_kids_gate()
     try:
         movies = imdb_core.trending("movie", limit=12)
         series = imdb_core.trending("series", limit=12)
     except Exception:
         log.exception("suggestions en echec")
         return jsonify({"items": [], "keywords": []})
+    if max_age is not None:
+        movies = _kids_filter(movies, max_age)
+        series = _kids_filter(series, max_age)
 
     ranked = []
     for index, pair in enumerate(zip(movies, series)):
@@ -152,10 +213,8 @@ def suggestions():
         if len(keywords) >= 14:
             break
 
-    return _cached(
-        jsonify({"items": [k["label"] for k in keywords], "keywords": keywords}),
-        3600,
-    )
+    body = jsonify({"items": [k["label"] for k in keywords], "keywords": keywords})
+    return _private(body) if max_age is not None else _cached(body, 3600)
 
 
 @bp.get("/search")
@@ -163,6 +222,7 @@ def search():
     query = (request.args.get("q") or "").strip()
     if len(query) < 2:
         return jsonify({"error": "q requis (2 caracteres minimum)"}), 400
+    max_age = kids_gate.wants_kids_gate()
     try:
         cards = imdb_core.search(query, kind=_kind_arg(), limit=30)
     except Exception:
@@ -175,10 +235,9 @@ def search():
         cards = imdb_extra.enrich_cards(cards[:20])
     except Exception:
         log.exception("enrichissement de la recherche en echec")
+    cards = _kids_filter(cards, max_age)
     translate.translate_fields(cards, ["synopsis"], _lang())
-
-    items = source_link.remember_titles(cards)
-    return _cached(jsonify({"query": query, "count": len(items), "items": items}), 600)
+    return _respond_list("query", query, cards, 600, max_age)
 
 
 @bp.get("/title/<token>")
@@ -193,6 +252,10 @@ def title(token):
         return jsonify({"error": "fiche indisponible"}), 502
     if not details:
         return jsonify({"error": "titre introuvable"}), 404
+    max_age = kids_gate.wants_kids_gate()
+    if max_age is not None and not kids_gate.title_allowed(details, max_age):
+        # Fiche interdite pour ce profil : on ne renvoie ni affiche ni synopsis.
+        return _private(jsonify({"error": "contenu non adapte", "kids_blocked": True})), 403
     payload = source_link.strip_title(details)
     translate.translate_fields([payload], ["synopsis"], _lang())
     if details.get("kind") == "series":
@@ -206,6 +269,8 @@ def title(token):
             payload["seasons"] = sorted(set(payload["seasons"]) | set(maze))
         except Exception:
             log.exception("saisons TVmaze en echec")
+    if max_age is not None:
+        return _private(jsonify(payload))
     return _cached(jsonify(payload), 3600)
 
 
