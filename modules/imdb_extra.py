@@ -15,6 +15,18 @@ alias (t0, t1, t2...), ce qui evite N appels reseau.
 
 Teste le 2026-12-01 : l'endpoint caching.graphql.imdb.com accepte les requetes a
 alias multiples sans entitlement particulier.
+
+Rangees Enfant
+--------------
+Trois rangees supplementaires, basees sur la recherche IMDb et filtrrees
+automatiquement par la barriere Enfant de api_v2.py :
+
+  kids_animation  : films et series animes (tous ages, hors adultes)
+  kids_pixar      : univers Pixar / Disney Animation (IMDb keyword search)
+  kids_cartoons   : cartoons classiques et recents
+
+Ces rangees appellent chart() avec un nom special -> _kids_chart() qui utilise
+imdb_core.search() sur des mots-cles selectionnes.
 """
 
 import logging
@@ -124,6 +136,7 @@ def enrich_cards(cards, lang="fr"):
 # Classements : la page Explorateur ne doit plus dependre d'un site scrape.
 # ---------------------------------------------------------------------------
 
+# Classements IMDb natifs (chartTitles GraphQL).
 CHARTS = {
     "popular_movies": "MOST_POPULAR_MOVIES",
     "popular_series": "MOST_POPULAR_TV_SHOWS",
@@ -131,9 +144,54 @@ CHARTS = {
     "top_series": "TOP_RATED_TV_SHOWS",
 }
 
+# Rangees Enfant : basees sur des recherches IMDb ciblees, pas sur un chartType.
+# Toujours filtrees par la barriere Enfant dans api_v2._kids_filter.
+KIDS_CHARTS = {
+    "kids_animation": ["cartoon", "animation kids", "animated movie"],
+    "kids_pixar": ["pixar", "disney animated", "dreamworks animated"],
+    "kids_cartoons": ["cartoon series kids", "animated series children"],
+}
+
+# Catalogue complet (pour le message d'erreur).
+ALL_CHARTS = set(CHARTS) | set(KIDS_CHARTS)
+
+
+def _kids_chart(queries, limit=40, lang="fr"):
+    """Recherche IMDb multi-mots-cles, dedupliquee et triee par popularite."""
+    seen = set()
+    out = []
+    for q in queries:
+        try:
+            cards = imdb_core.search(q, limit=min(limit, 25), lang=lang)
+        except Exception:
+            log.exception("kids chart search echec pour %r", q)
+            continue
+        cards = enrich_cards(cards, lang=lang)
+        for card in cards:
+            iid = card.get("imdb_id")
+            if not iid or iid in seen:
+                continue
+            seen.add(iid)
+            out.append(card)
+        if len(out) >= limit:
+            break
+    out.sort(key=lambda c: -(c.get("rating") or 0))
+    return out[:limit]
+
 
 def chart(name, limit=40, lang="fr"):
     """Classement IMDb nomme. Leve ValueError si le nom est inconnu."""
+    # Rangees Enfant.
+    if name in KIDS_CHARTS:
+        cache_key = "kids_chart:{}:{}:{}".format(name, limit, lang)
+        cached = imdb_core._cache_get(cache_key)
+        if cached is not None:
+            return cached
+        out = _kids_chart(KIDS_CHARTS[name], limit=limit, lang=lang)
+        imdb_core._cache_set(cache_key, out, ttl=6 * 3600)
+        return out
+
+    # Classements IMDb natifs.
     chart_type = CHARTS.get(name)
     if not chart_type:
         raise ValueError("classement inconnu")
