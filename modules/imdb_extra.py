@@ -181,26 +181,45 @@ ALL_CHARTS = set(CHARTS) | set(KIDS_CHARTS)
 
 
 def _kids_chart(queries, limit=40, lang="fr"):
-    """Recherche IMDb multi-mots-cles, dedupliquee et triee par popularite."""
+    """Recherche IMDb multi-mots-cles, completee par les titres
+    Animation/Family des classements populaires, dedupliquee et triee par
+    popularite. La barriere Enfant (certifications + fail-closed) est
+    appliquee ensuite par api_v2._kids_filter."""
     seen = set()
     out = []
-    for q in queries:
-        try:
-            # 60 mots-cles (au lieu de 25) : apres le gate Enfant fail-closed il
-            # faut un pool large pour tenir >= 20 titres par rangee.
-            cards = imdb_core.search(q, limit=max(limit, 60), lang=lang)
-        except Exception:
-            log.exception("kids chart search echec pour %r", q)
-            continue
-        cards = enrich_cards(cards, lang=lang)
+
+    def push(cards):
         for card in cards:
             iid = card.get("imdb_id")
             if not iid or iid in seen:
                 continue
             seen.add(iid)
             out.append(card)
-        if len(out) >= limit:
+
+    for q in queries:
+        try:
+            # ~7 titres exploitables par mot-cle (plafond de l'API suggestion
+            # IMDb) : d'ou les listes longues de KIDS_CHARTS.
+            cards = imdb_core.search(q, limit=max(limit, 60), lang=lang)
+        except Exception:
+            log.exception("kids chart search echec pour %r", q)
+            continue
+        push(enrich_cards(cards, lang=lang))
+        if len(out) >= 2 * limit:
             break
+
+    # Complement volume : les titres Animation/Family du « most popular ».
+    # Les cartes portent deja leurs genres — aucun appel supplementaire.
+    if len(out) < 2 * limit:
+        for kind in ("movie", "series"):
+            try:
+                cards = imdb_core.trending(kind, limit=100, lang=lang)
+            except Exception:
+                continue
+            push([c for c in cards if kids_gate.card_is_kid_genre(c)])
+            if len(out) >= 2 * limit:
+                break
+
     out.sort(key=lambda c: -(c.get("rating") or 0))
     return out[:limit]
 

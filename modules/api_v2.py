@@ -161,6 +161,11 @@ def trending():
     except Exception:
         log.exception("trending IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
+    if max_age is not None:
+        # Profil Enfant : ne garder que les genres Animation/Family AVANT le
+        # gate — le « most popular » est majoritairement PG-13/TV-14, le gate
+        # certifié (fail-closed) le viderait sinon (0-1 titre constaté).
+        cards = [c for c in cards if kids_gate.card_is_kid_genre(c)]
     cards = _kids_filter(cards, max_age)[: _limit(100)]
     translate.translate_fields(cards, ["synopsis"], _lang())
     return _respond_list("kind", kind, cards, 1800, max_age)

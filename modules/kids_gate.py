@@ -103,6 +103,19 @@ def card_is_adult_by_genre(card):
     return False
 
 
+# Genres « enfants » pour composer les pools Enfant : l'Intersection avec les
+# genres de la carte suffit (les cartes GraphQL portent deja leurs genres).
+_KID_POOL_GENRES = {"animation", "family"}
+
+
+def card_is_kid_genre(card):
+    """True si la carte porte un genre enfant (animation/family)."""
+    for g in card.get("genres") or []:
+        if str(g).strip().lower() in _KID_POOL_GENRES:
+            return True
+    return False
+
+
 def filter_cards_by_genre(cards, max_age):
     """Retire les cartes au genre adulte quand le profil est un enfant jeune.
 
