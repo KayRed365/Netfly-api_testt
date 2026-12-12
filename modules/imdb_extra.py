@@ -150,6 +150,11 @@ KIDS_CHARTS = {
     "kids_animation": ["cartoon", "animation kids", "animated movie"],
     "kids_pixar": ["pixar", "disney animated", "dreamworks animated"],
     "kids_cartoons": ["cartoon series kids", "animated series children"],
+    # CHANTIER 5 : rangee Disney dedicate, demandee pour que l'accueil d'un
+    # profil Enfant ne soit jamais vide. Mots-cles classiques Disney
+    # (classiques + Renaissance + modernes) ; filtre Enfant applique par
+    # api_v2.py comme pour les autres rangees kids_*.
+    "kids_disney": ["walt disney classic", "disney renaissance", "disney animation movie"],
 }
 
 # Catalogue complet (pour le message d'erreur).
