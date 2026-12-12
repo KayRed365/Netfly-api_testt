@@ -31,7 +31,7 @@ imdb_core.search() sur des mots-cles selectionnes.
 
 import logging
 
-from . import imdb_core
+from . import imdb_core, kids_gate
 
 log = logging.getLogger("netfly.imdb.extra")
 
