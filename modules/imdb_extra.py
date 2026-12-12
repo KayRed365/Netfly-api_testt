@@ -147,14 +147,33 @@ CHARTS = {
 # Rangees Enfant : basees sur des recherches IMDb ciblees, pas sur un chartType.
 # Toujours filtrees par la barriere Enfant dans api_v2._kids_filter.
 KIDS_CHARTS = {
-    "kids_animation": ["cartoon", "animation kids", "animated movie"],
-    "kids_pixar": ["pixar", "disney animated", "dreamworks animated"],
-    "kids_cartoons": ["cartoon series kids", "animated series children"],
+    # L'API suggestion IMDb renvoie ~7 titres exploitables PAR mot-clé :
+    # il faut 8-10 mots-clés par rangée pour tenir >= 20 titres après la
+    # barrière Enfant fail-closed (ticket test Android #5/#7).
+    "kids_animation": [
+        "cartoon", "animation kids", "animated movie", "cartoon network",
+        "animated series children", "anime family", "kids cartoon movie",
+        "animated comedy family", "classic cartoon", "animation adventure",
+    ],
+    "kids_pixar": [
+        "pixar", "disney animated", "dreamworks animated", "pixar movie",
+        "disney pixar", "dreamworks movie", "animated disney film",
+        "illumination movie", "despicable me", "kung fu panda",
+    ],
+    "kids_cartoons": [
+        "cartoon series kids", "animated series children", "kids tv animation",
+        "saturday morning cartoon", "cartoon for children", "animated kids show",
+        "preschool series", "spongebob", "gumball", "nickelodeon cartoon",
+    ],
     # CHANTIER 5 : rangee Disney dedicate, demandee pour que l'accueil d'un
     # profil Enfant ne soit jamais vide. Mots-cles classiques Disney
     # (classiques + Renaissance + modernes) ; filtre Enfant applique par
     # api_v2.py comme pour les autres rangees kids_*.
-    "kids_disney": ["walt disney classic", "disney renaissance", "disney animation movie"],
+    "kids_disney": [
+        "walt disney classic", "disney renaissance", "disney animation movie",
+        "disney movie", "disney princess", "mickey mouse", "donald duck",
+        "disney channel movie", "disney animated classic", "frozen disney",
+    ],
 }
 
 # Catalogue complet (pour le message d'erreur).

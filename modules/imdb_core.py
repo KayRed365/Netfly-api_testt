@@ -176,7 +176,11 @@ query Title($id: ID!) {
     ratingsSummary { aggregateRating voteCount }
     plot { plotText { plainText } }
     genres { genres { text } }
-    certificates(first: 3) { edges { node { rating country { id } } } }
+    # 50 et pas 3 : la locale fr ne renvoie que les 3 premiers pays, souvent
+    # tous « tout public » (ex. Pride & Prejudice : AR/AU/BE sans GB:PG), et
+    # la barrière Enfant passait alors sous 13 ans. Avec 50, max() des âges
+    # voit les certifications strictes (GB:PG, US:TV-PG, ...).
+    certificates(first: 50) { edges { node { rating country { id } } } }
     primaryImage { url width height }
     images(first: 12) { edges { node { url width height caption { plainText } } } }
     primaryVideos(first: 1) {
