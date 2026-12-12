@@ -133,3 +133,27 @@ class TestKidsCharts:
     def test_chart_inconnu_leve_valueerror(self):
         with pytest.raises(ValueError):
             imdb_extra.chart("mystery_chart")
+
+
+class TestChantier5PG:
+    """CHANTIER 5 : PG et TV-PG bloques pour un profil Enfant de 12 ans."""
+
+    def test_pg_vaut_13(self):
+        assert kids_gate._rating_to_age("US:PG") == 13
+        assert kids_gate._rating_to_age("US:TV-PG") == 13
+        assert kids_gate._rating_to_age("GB:PG-UK") == 13
+
+    def test_pg_bloque_a_12_visible_a_13(self):
+        # Pride and Prejudice (GB:PG) ne doit plus sortir pour un profil 12 ans.
+        assert kids_gate.title_allowed({"certifications": ["GB:PG", "FR:Tous publics"]}, 12) is False
+        assert kids_gate.title_allowed({"certifications": ["GB:PG"]}, 13) is True
+
+
+class TestChantier5DisneyRow:
+    """CHANTIER 5 : rangee Disney (kids_disney) exposee par /v2/charts."""
+
+    def test_kids_disney_declare(self):
+        from modules.imdb_extra import KIDS_CHARTS, ALL_CHARTS
+        assert "kids_disney" in KIDS_CHARTS
+        assert "kids_disney" in ALL_CHARTS
+        assert len(KIDS_CHARTS["kids_disney"]) >= 3
