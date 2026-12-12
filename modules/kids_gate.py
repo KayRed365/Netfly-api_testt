@@ -28,17 +28,21 @@ import re
 
 # Classifications -> age minimal. Couvre les grands systemes (US, FR, UK, DE, etc.).
 # La cle est comparee en MAJUSCULES, sans le prefixe pays ("US:TV-MA" -> "TV-MA").
+# CHANTIER 5 : PG / TV-PG / PG-UK passent de 7 a 13, alignes sur le client
+# (PWA age-rating.ts). Avant, un profil Enfant de 12 ans recevait des films PG
+# (Pride and Prejudice) depuis trending/charts/search : desormais PG est bloque
+# jusqu'a 13 ans inclus dans le profil ; a 13 ans il redevient visible.
 _RATING_AGE = {
     # Etats-Unis (MPAA / TV)
     "G": 0, "TV-Y": 0, "TV-G": 0, "TV-Y7": 7, "TV-Y7-FV": 7,
-    "PG": 7, "TV-PG": 7, "PG-13": 13, "TV-14": 14,
+    "PG": 13, "TV-PG": 13, "PG-13": 13, "TV-14": 14,
     "R": 17, "NC-17": 18, "TV-MA": 17, "NR": 18, "UNRATED": 18,
     # France (CNC)
     "TOUS PUBLICS": 0, "TOUT PUBLIC": 0, "U": 0,
     "-10": 10, "-12": 12, "-16": 16, "-18": 18,
     "10": 10, "12": 12, "16": 16, "18": 18,
     # Royaume-Uni (BBFC)
-    "UC": 0, "PG-UK": 7, "12A": 12, "15": 15, "R18": 18,
+    "UC": 0, "PG-UK": 13, "12A": 12, "15": 15, "R18": 18,
     # Allemagne (FSK)
     "FSK 0": 0, "FSK 6": 6, "FSK 12": 12, "FSK 16": 16, "FSK 18": 18,
     "0": 0, "6": 6,
