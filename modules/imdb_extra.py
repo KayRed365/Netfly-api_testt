@@ -150,6 +150,11 @@ KIDS_CHARTS = {
     "kids_animation": ["cartoon", "animation kids", "animated movie"],
     "kids_pixar": ["pixar", "disney animated", "dreamworks animated"],
     "kids_cartoons": ["cartoon series kids", "animated series children"],
+    # CHANTIER 5 : rangee Disney dedicate, demandee pour que l'accueil d'un
+    # profil Enfant ne soit jamais vide. Mots-cles classiques Disney
+    # (classiques + Renaissance + modernes) ; filtre Enfant applique par
+    # api_v2.py comme pour les autres rangees kids_*.
+    "kids_disney": ["walt disney classic", "disney renaissance", "disney animation movie"],
 }
 
 # Catalogue complet (pour le message d'erreur).
@@ -162,7 +167,9 @@ def _kids_chart(queries, limit=40, lang="fr"):
     out = []
     for q in queries:
         try:
-            cards = imdb_core.search(q, limit=min(limit, 25), lang=lang)
+            # 60 mots-cles (au lieu de 25) : apres le gate Enfant fail-closed il
+            # faut un pool large pour tenir >= 20 titres par rangee.
+            cards = imdb_core.search(q, limit=max(limit, 60), lang=lang)
         except Exception:
             log.exception("kids chart search echec pour %r", q)
             continue
@@ -196,7 +203,7 @@ def chart(name, limit=40, lang="fr"):
     if not chart_type:
         raise ValueError("classement inconnu")
 
-    limit = max(1, min(int(limit or 40), 50))
+    limit = max(1, min(int(limit or 40), 100))
     cache_key = "chartx:{}:{}:{}".format(chart_type, limit, lang)
     cached = imdb_core._cache_get(cache_key)
     if cached is not None:

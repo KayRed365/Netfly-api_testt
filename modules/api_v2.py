@@ -7,7 +7,7 @@ d'ID IMDb ni d'URL de site source : uniquement des jetons Netfly (nf_...).
 
   GET /v2/trending?kind=movie|series&limit=24
   GET /v2/charts?name=popular_movies|popular_series|top_movies|top_series
-                       |kids_animation|kids_pixar|kids_cartoons
+                       |kids_animation|kids_pixar|kids_cartoons|kids_disney
   GET /v2/search?q=...&kind=movie|series
   GET /v2/suggestions                (mots-cles chauds, avec niveau ultra/hot)
   GET /v2/title/<id>
@@ -154,12 +154,14 @@ def trending():
     kind = _kind_arg() or "movie"
     max_age = kids_gate.wants_kids_gate()
     try:
-        # En mode Enfant on demande plus large : le filtre en retire beaucoup.
-        cards = imdb_core.trending(kind, limit=50 if max_age is not None else _limit(24))
+        # En mode Enfant on demande encore plus large : le filtre certifié
+        # fail-closed en retire beaucoup (sans ça le catalogue Enfant est vide,
+        # 1 film / 4 séries — ticket test Android #7).
+        cards = imdb_core.trending(kind, limit=100 if max_age is not None else _limit(50))
     except Exception:
         log.exception("trending IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
-    cards = _kids_filter(cards, max_age)[: _limit(24)]
+    cards = _kids_filter(cards, max_age)[: _limit(100)]
     translate.translate_fields(cards, ["synopsis"], _lang())
     return _respond_list("kind", kind, cards, 1800, max_age)
 
@@ -172,7 +174,11 @@ def charts():
     if name in imdb_extra.KIDS_CHARTS and max_age is None:
         max_age = 12
     try:
-        cards = imdb_extra.chart(name, limit=_limit(40))
+        # Mode Enfant : pool forcé à 100 avant le filtre fail-closed (le paramètre
+        # limit du client ne doit pas pouvoir rapetisser le pool, sinon les
+        # rangées kids repassent sous 20 titres après filtrage).
+        pool = 100 if max_age is not None else _limit(40)
+        cards = imdb_extra.chart(name, limit=pool)
     except ValueError:
         return jsonify({"error": "classement inconnu", "available": sorted(imdb_extra.ALL_CHARTS)}), 400
     except Exception:
@@ -224,7 +230,7 @@ def search():
         return jsonify({"error": "q requis (2 caracteres minimum)"}), 400
     max_age = kids_gate.wants_kids_gate()
     try:
-        cards = imdb_core.search(query, kind=_kind_arg(), limit=30)
+        cards = imdb_core.search(query, kind=_kind_arg(), limit=60)
     except Exception:
         log.exception("recherche IMDb en echec")
         return jsonify({"error": "recherche indisponible"}), 502
@@ -232,7 +238,7 @@ def search():
     cards = [c for c in cards if (c.get("type_label") or "").lower() not in _JUNK_TYPES]
     cards = [c for c in cards if (c.get("poster") or {}).get("card")]
     try:
-        cards = imdb_extra.enrich_cards(cards[:20])
+        cards = imdb_extra.enrich_cards(cards[:50])
     except Exception:
         log.exception("enrichissement de la recherche en echec")
     cards = _kids_filter(cards, max_age)

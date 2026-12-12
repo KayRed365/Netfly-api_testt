@@ -264,7 +264,9 @@ def trending(kind="movie", limit=24, lang="fr"):
     scrapé qui change de domaine et impose ses propres choix éditoriaux.
     """
     chart = "MOST_POPULAR_TV_SHOWS" if kind == "series" else "MOST_POPULAR_MOVIES"
-    limit = max(1, min(int(limit or 24), 50))
+    # 100 : le gate Enfant fail-closed retire la moitie du pool, il faut de la
+    # marge pour que les rangees renvoient >= 20 titres.
+    limit = max(1, min(int(limit or 24), 100))
     key = "chart:{}:{}:{}".format(chart, limit, lang)
     cached = _cache_get(key)
     if cached is not None:
@@ -330,7 +332,7 @@ def search(query, limit=20, kind=None, lang="fr"):
 
     # rank IMDb : plus il est petit, plus le titre est populaire.
     results.sort(key=lambda item: item.get("popularity_rank") or 10**9)
-    results = results[: max(1, min(int(limit or 20), 50))]
+    results = results[: max(1, min(int(limit or 20), 100))]
     _cache_set(key, results, ttl=3600)
     return results
 
