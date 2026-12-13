@@ -21,6 +21,16 @@ Profil Enfant (trending, charts, search) : parametres kids=1 et max_age=N.
 Le filtre est applique COTE SERVEUR : un titre au-dessus de l'age ne quitte
 jamais l'API, son affiche ne descend donc pas au navigateur. Voir kids_gate.py.
 
+CHANTIER TOP ENFANT v3 (2026-12-13) : les rangees kids_* sont construites par
+la recherche avancee IMDb (tri popularite « moviemeter », genres Animation (16)
++ Family (10751)) avec le filtre de certification « certificates=US:G,US:PG »
+(+ equivalents TV) — plus aucune recherche par mots-cles (les films de 1993 et
+les parodies ne peuvent plus passer) et aucune API tierce. Les cartes portent
+leurs certifications : le verdict est immediat, sans requete par carte.
+La barriere stricte (PG -> 13, CHANTIER 5) reste appliquee aux rangees
+generales (trending/search) ; uniquement les rangees kids_* acceptent PG/TV-PG
+jusqu'a 12 ans, conformement a la directive certificats.
+
 Sources : Onyx (flux extraits Uqload, Vidzy... en HLS/MP4 directs, comme le
 Netfly Player autonome) en premier, French-Stream en complement.
 
@@ -100,22 +110,23 @@ def _limit(default):
         return default
 
 
-def _kids_filter(cards, max_age):
+def _kids_filter(cards, max_age, kid_pool=False):
     """Applique la barriere Enfant a une liste de cartes brutes (avec imdb_id).
 
     1. Garde-fou par genre (immediat).
-    2. Classification : fiche complete lue en parallele (cache 24 h cote
-       imdb_core), on ne garde que les titres dont l'age requis <= max_age.
+    2. Classification :
+       - CHANTIER TOP ENFANT v3 : les cartes portent desormais leurs
+         certifications (chartTitles et advancedTitleSearch les renvoient) —
+         verdict immediat, SANS requete par carte. Sur les rangees kids_*,
+         `kid_pool_verdict` applique le filtre « certificates=US:G,US:PG »
+         (+ equivalents TV) avec fail-closed ; sur les rangees generales
+         (trending/search), `title_allowed` garde la barriere stricte
+         (PG -> 13, CHANTIER 5).
+       - Carte sans certification : fiche complete lue en parallele (cache
+         24 h cote imdb_core). Fail-ouverts TOLERANTS inchanges (CHANTIER 7),
+         limites aux cartes de genre enfant.
 
-    CHANTIER 7 (rangees Enfant sous-remplies) : deux fail-ouverts TOLERANTS,
-    limites aux cartes du pool Enfant (genre Animation/Family, deja passees
-    par les mots-cles curates Disney/Pixar/Cartoons) :
-       - fiche illisible ou echec reseau IMDb -> on garde la carte (plutot
-         qu'une rangee vide) ; les cartes hors genre enfant restent ecartees ;
-       - fiche lisible mais AUCUNE classification (les courts et series
-         Disney obscurs n'en ont pas sur IMDb) -> on garde la carte.
-    Un titre adulte (South Park, Attaque des Titans) porte toujours une
-    classification clairement adulte : il reste bloque par le gate.
+    `kid_pool=True` est reserve aux rangees kids_*.
     """
     if max_age is None:
         return cards
@@ -126,6 +137,11 @@ def _kids_filter(cards, max_age):
         if not imdb_id:
             return False
         kid_genre = kids_gate.card_is_kid_genre(card)
+        # Fast path : la carte porte deja ses certifications.
+        if card.get("certifications"):
+            if kid_pool:
+                return kids_gate.kid_pool_verdict(card, max_age)
+            return kids_gate.title_allowed(card, max_age)
         try:
             details = imdb_core.title(imdb_id)
         except Exception:
@@ -182,8 +198,8 @@ def trending():
         cards = [c for c in cards if kids_gate.card_is_kid_genre(c)]
         # CHANTIER 7 : 6-7 titres Animation/Family sur 100 au « most popular »
         # ne rempliront jamais une rangee >= 20 apres le gate. On complete le
-        # pool par les rangees Enfant curatees (mots-cles Disney/Pixar/…),
-        # deja construites et cachees 6 h cote imdb_extra.
+        # pool par les rangees Enfant (recherche avancee IMDb : popularite +
+        # certifications US:G/US:PG), deja construites et cachees cote imdb_extra.
         if len(cards) < 60:
             seen = {c.get("imdb_id") for c in cards if c.get("imdb_id")}
             for row in imdb_extra.KIDS_CHARTS:
@@ -206,23 +222,27 @@ def trending():
 def charts():
     name = (request.args.get("name") or "popular_movies").lower()
     max_age = kids_gate.wants_kids_gate()
+    is_kids_row = name in imdb_extra.KIDS_CHARTS
     # Les rangees Enfant sont toujours servies filtrees, meme sans kids=1.
-    if name in imdb_extra.KIDS_CHARTS and max_age is None:
+    if is_kids_row and max_age is None:
         max_age = 12
     try:
-        # Mode Enfant : pool forcé a 200 avant le filtre (le paramètre limit
-        # du client ne doit pas pouvoir rapetisser le pool, sinon les rangées
-        # kids repassent sous 20 titres après filtrage). _kids_chart sort au
-        # mieux 2 x pool titres — les mots-cles ne suffisent pas a remplir
-        # 200, le plafond reste borné par l'API suggestion IMDb.
-        pool = 200 if max_age is not None else _limit(40)
-        cards = imdb_extra.chart(name, limit=pool)
+        if is_kids_row:
+            # CHANTIER TOP ENFANT v3 : pool par recherche avancee IMDb
+            # (popularite « moviemeter » + genres Animation/Family sur 3 x 250
+            # titres), filtre certifications US:G/US:PG. La profondeur brute
+            # est fixe (750) : le paramètre limit du client ne doit pas pouvoir
+            # rapetisser le pool, sinon les rangees kids repassent sous
+            # 20 titres. Chaque rangee renvoie au plus 60 cartes (2 x limit).
+            cards = imdb_extra.chart(name, limit=30, max_age=max_age)
+        else:
+            cards = imdb_extra.chart(name, limit=_limit(40))
     except ValueError:
         return jsonify({"error": "classement inconnu", "available": sorted(imdb_extra.ALL_CHARTS)}), 400
     except Exception:
         log.exception("chart IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
-    cards = _kids_filter(cards, max_age)
+    cards = _kids_filter(cards, max_age, kid_pool=is_kids_row)
     translate.translate_fields(cards, ["synopsis"], _lang())
     return _respond_list("name", name, cards, 3600, max_age)
 

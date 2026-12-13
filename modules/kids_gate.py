@@ -29,6 +29,16 @@ Deux niveaux de controle, du plus sur au plus rapide :
    grossier mais immediat, complete par la classification des que la fiche est chargee.
 
 En cas de doute, on cache.
+
+CHANTIER TOP ENFANT v3 (2026-12-13) : le pool des rangees Enfant (kids_*) est
+desormais construit par la recherche avancee IMDb — tri popularite (moviemeter),
+genres Animation (16) + Family (10751). Chaque carte porte SES certifications ;
+`kid_pool_verdict` applique le filtre « certificates=US:G,US:PG » du site (+ les
+equivalents TV-Y/TV-G/TV-Y7/TV-PG sans lesquels aucune serie n'existerait), avec
+fail-closed : un titre sans classification US claire ne peut plus etre un film de
+1993 ou une parodie qui s'invite dans le Top Enfant. Les cartes des CLASSEMENTS
+generaux (trending/search) gardent la barriere stricte `title_allowed` (PG -> 13)
+pour ne pas regresser le CHANTIER 5.
 """
 
 import re
@@ -81,6 +91,26 @@ _ADULT_FLOOR = 16
 # n'utilise pas « R », IMDb liste parfois des codes orphelins).
 _ADULT_ONLY_RATINGS = {"TV-MA", "NC-17", "X", "AO", "R18", "MA15+", "18+"}
 
+# ---------------------------------------------------------------------------
+# CHANTIER TOP ENFANT v3 : pool des rangees Enfant (kids_*).
+#
+# Directive : le Top Enfant est construit par la recherche avancee IMDb triee
+# par popularite (moviemeter) sur les genres Animation (16) + Family (10751),
+# avec le filtre de certification « certificates=US:G,US:PG ». Les codes TV
+# (TV-Y, TV-G, TV-Y7, TV-Y7-FV, TV-PG) sont les equivalents series de G/PG :
+# sans eux, aucune serie n'existerait dans le pool.
+# ---------------------------------------------------------------------------
+
+# Codes US qui donnent entree au pool (G et PG du site + equivalents TV).
+_KID_US_CERTS = {"G", "TV-Y", "TV-G", "TV-Y7", "TV-Y7-FV", "PG", "TV-PG"}
+
+# Codes US strictement au-dessus du plafond du pool : presence = rejet, meme si
+# un autre code US « kid » coexiste (ex. Black Clover : TV-14 + TV-PG).
+_US_TOO_OLD = {"PG-13", "TV-14", "R", "NC-17", "X", "AO", "TV-MA", "MA15+", "18+"}
+
+# Pour un profil de moins de 7 ans : uniquement les codes « tout public » US.
+_US_ALL_AGES = {"G", "TV-Y", "TV-G"}
+
 
 def wants_kids_gate():
     """Lit kids/max_age de la requete Flask. Retourne max_age (int) ou None."""
@@ -120,6 +150,60 @@ def _rating_to_age(cert):
         age = int(m.group(1))
     adult = age >= _ADULT_FLOOR or rating in _ADULT_ONLY_RATINGS
     return age, adult
+
+
+def us_certifications(card):
+    """Ensemble des codes US portes par une carte (ex. {"PG", "TV-PG"})."""
+    out = set()
+    for cert in card.get("certifications") or []:
+        country, _, rating = str(cert).partition(":")
+        rating = rating.strip().upper()
+        if country.strip().upper() == "US" and rating:
+            out.add(rating)
+    return out
+
+
+def kid_pool_verdict(card, max_age=None):
+    """Verdict Enfant pour les cartes du POOL (rangees kids_*), carte porteuse
+    de ses certifications (recherche avancee IMDb). Jamais d'exception.
+
+    Regles (directive « certificates=US:G,US:PG ») :
+      1. preuve adulte UNAMBIGUE toutes pays — uniquement les codes reserves
+         aux adultes (_ADULT_ONLY_RATINGS : TV-MA, NC-17, X, AO, R18, MA15+,
+         18+). Les codes numeriques exotiques (RU:16+, SG:NC16) ne comptent
+         PAS : ils refletaient deja la conservatism local et rejetaient des
+         titres G mondiaux (Mr. Bean portait un RU:16+) — c'est exactement le
+         piege corrige par le CHANTIER 7 pour le marche primaire ;
+      2. classification US : au moins un code dans G/TV-Y/TV-G/TV-Y7/TV-Y7-FV/
+         PG/TV-PG, et AUCUN code strictement au-dessus (PG-13, TV-14, R...)
+         ni age numerique US >= 14 ;
+      3. profil < 7 ans : G/TV-Y/TV-G uniquement.
+    Un titre sans classification US exploitable est rejete (fail-closed) :
+    c'est ce qui expulse definitivement parodies, courts obscurs et vieux
+    films sans classification du Top Enfant.
+    """
+    try:
+        certs = card.get("certifications") or []
+        for cert in certs:
+            rating = str(cert).partition(":")[2].strip().upper()
+            if rating in _ADULT_ONLY_RATINGS:
+                return False
+        us = us_certifications(card)
+        if not us:
+            return False
+        if not (us & _KID_US_CERTS):
+            return False
+        if us & _US_TOO_OLD:
+            return False
+        for rating in us:
+            age, adult = _rating_to_age("US:{}".format(rating))
+            if adult or (age is not None and age >= 14):
+                return False
+        if max_age is not None and max_age < 7:
+            return bool(us & _US_ALL_AGES)
+        return True
+    except Exception:
+        return False
 
 
 def age_from_certifications(certs):

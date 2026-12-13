@@ -16,17 +16,27 @@ alias (t0, t1, t2...), ce qui evite N appels reseau.
 Teste le 2026-12-01 : l'endpoint caching.graphql.imdb.com accepte les requetes a
 alias multiples sans entitlement particulier.
 
-Rangees Enfant
---------------
-Trois rangees supplementaires, basees sur la recherche IMDb et filtrrees
-automatiquement par la barriere Enfant de api_v2.py :
+Rangees Enfant (CHANTIER TOP ENFANT v3, 2026-12-13)
+---------------------------------------------------
+Les rangees Enfant ne sont PLUS des recherches par mots-cles : l'ancienne
+approche (kids_pixar = "pixar", "toy story", "spongebob"... via l'API de
+suggestion) ramenait des films de 1993, des parodies et des courts obscurs dans
+le profil Enfant, avec un tri incohérent.
 
-  kids_animation  : films et series animes (tous ages, hors adultes)
-  kids_pixar      : univers Pixar / Disney Animation (IMDb keyword search)
-  kids_cartoons   : cartoons classiques et recents
+Nouvelle base, uniquement notre systeme de requetes IMDb existant :
+  - imdb_core.advanced_kids_cards() : recherche avancee IMDb (advancedTitle-
+    Search) triee par POPULARITE ASC — le « moviemeter » du site — filtree sur
+    les genres Animation (16) + Family (10751) ;
+  - certifications US:G / US:PG (+ equivalents TV-Y/TV-G/TV-Y7/TV-Y7-FV/TV-PG)
+    appliquees par kids_gate.kid_pool_verdict : fail-closed, aucune API tierce,
+    aucun mot-cle. Toy Story, Monstres & Cie, Zootopie... remontent par leur
+    popularite reelle ; South Park, L'Attaque des Titans et les animes TV-MA
+    sont rejetes par leur classification.
 
-Ces rangees appellent chart() avec un nom special -> _kids_chart() qui utilise
-imdb_core.search() sur des mots-cles selectionnes.
+Repartition des rangees (labels inchanges cote PWA) :
+  kids_animation : films + series (pool complet)
+  kids_pixar     : films d'animation populaires
+  kids_cartoons  : series d'animation populaires
 """
 
 import logging
@@ -144,103 +154,77 @@ CHARTS = {
     "top_series": "TOP_RATED_TV_SHOWS",
 }
 
-# Rangees Enfant : basees sur des recherches IMDb ciblees, pas sur un chartType.
-# Toujours filtrees par la barriere Enfant dans api_v2._kids_filter.
+# Rangees Enfant : pool par recherche avancee IMDb (popularite + Animation/
+# Family + certifications US:G/US:PG via kids_gate.kid_pool_verdict).
+# La valeur filtre le pool par type : "all" (films + series), "movie", "series".
 KIDS_CHARTS = {
-    # L'API suggestion IMDb renvoie ~7 titres exploitables PAR mot-clé :
-    # il faut 8-10 mots-clés par rangée pour tenir >= 20 titres après la
-    # barrière Enfant fail-closed (ticket test Android #5/#7).
-    "kids_animation": [
-        "cartoon", "animation kids", "animated movie", "cartoon network",
-        "animated series children", "anime family", "kids cartoon movie",
-        "animated comedy family", "classic cartoon", "animation adventure",
-    ],
-    "kids_pixar": [
-        "pixar", "disney animated", "dreamworks animated", "pixar movie",
-        "disney pixar", "dreamworks movie", "animated disney film",
-        "illumination movie", "despicable me", "kung fu panda",
-        # CHANTIER 7 : pool a 51 titres, gate Enfant -> 12 titres seulement.
-        # Les classiques Pixar/animation studio, ~7 titres par mot-cle.
-        "toy story", "finding nemo", "the incredibles", "wall-e",
-        "monsters inc", "cars disney pixar",
-    ],
-    "kids_cartoons": [
-        "cartoon series kids", "animated series children", "kids tv animation",
-        "saturday morning cartoon", "cartoon for children", "animated kids show",
-        "preschool series", "spongebob", "gumball", "nickelodeon cartoon",
-        # CHANTIER 7 : pool a 67 titres, gate Enfant -> 17 titres seulement.
-        "looney tunes", "tom and jerry", "peppa pig", "paw patrol",
-        "teen titans go", "flintstones",
-    ],
-    # CHANTIER 5 : rangee Disney dedicate, demandee pour que l'accueil d'un
-    # profil Enfant ne soit jamais vide. Mots-cles classiques Disney
-    # (classiques + Renaissance + modernes) ; filtre Enfant applique par
-    # api_v2.py comme pour les autres rangees kids_*.
-    "kids_disney": [
-        "walt disney classic", "disney renaissance", "disney animation movie",
-        "disney movie", "disney princess", "mickey mouse", "donald duck",
-        "disney channel movie", "disney animated classic", "frozen disney",
-    ],
+    "kids_animation": "all",
+    "kids_pixar": "movie",
+    "kids_cartoons": "series",
+    "kids_disney": "all",
 }
+
+# Profondeur du pool brut : 3 x 250 titres de la recherche avancee -> ~110
+# titres conformes apres le verdict certifications (test reel du 2026-12-13 :
+# ~90 films + 42 series), soit de tres loin les >= 20 titres exiges pour
+# chaque rangee. Les series conformes ne deviennent assez nombreuses qu'a
+# partir de la 2e page — d'ou la pagination.
+_KIDS_POOL_SIZE = 750
 
 # Catalogue complet (pour le message d'erreur).
 ALL_CHARTS = set(CHARTS) | set(KIDS_CHARTS)
 
 
-def _kids_chart(queries, limit=40, lang="fr"):
-    """Recherche IMDb multi-mots-cles, completee par les titres
-    Animation/Family des classements populaires, dedupliquee et triee par
-    popularite. La barriere Enfant (certifications + fail-closed) est
-    appliquee ensuite par api_v2._kids_filter."""
-    seen = set()
+def _kids_popular_pool(limit=40, lang="fr", kind_filter="all", max_age=None):
+    """Pool Enfant : recherche avancee IMDb triee par popularite (moviemeter),
+    filtree genres Animation/Family + certifications US:G/US:PG (via
+    kids_gate.kid_pool_verdict, fail-closed sur la classification US).
+
+    Aucune recherche par mots-cles, aucune API tierce, aucune fiche complete a
+    re-telecharger : les cartes portent deja genres + certifications + affiches.
+    """
+    cards = imdb_core.advanced_kids_cards(limit=_KIDS_POOL_SIZE, lang=lang)
     out = []
-
-    def push(cards):
-        for card in cards:
-            iid = card.get("imdb_id")
-            if not iid or iid in seen:
-                continue
-            seen.add(iid)
-            out.append(card)
-
-    for q in queries:
-        try:
-            # ~7 titres exploitables par mot-cle (plafond de l'API suggestion
-            # IMDb) : d'ou les listes longues de KIDS_CHARTS.
-            cards = imdb_core.search(q, limit=max(limit, 60), lang=lang)
-        except Exception:
-            log.exception("kids chart search echec pour %r", q)
+    seen = set()
+    target = 2 * max(1, int(limit or 40))
+    for card in cards:
+        iid = card.get("imdb_id")
+        if not iid or iid in seen:
             continue
-        push(enrich_cards(cards, lang=lang))
-        if len(out) >= 2 * limit:
+        if kind_filter in ("movie", "series") and card.get("kind") != kind_filter:
+            continue
+        # Verdict certifications : US:G/US:PG (+ TV) requis, preuve adulte et
+        # codes US au-dessus du plafond rejects, fail-closed sans classification.
+        if not kids_gate.kid_pool_verdict(card, max_age):
+            continue
+        if not (card.get("poster") or {}).get("card"):
+            continue
+        # Garde-fou genre : la requete garantit deja Animation/Family, on
+        # re-verifie par securite (defense en profondeur).
+        if not kids_gate.card_is_kid_genre(card):
+            continue
+        seen.add(iid)
+        out.append(card)
+        if len(out) >= target:
             break
-
-    # Complement volume : les titres Animation/Family du « most popular ».
-    # Les cartes portent deja leurs genres — aucun appel supplementaire.
-    if len(out) < 2 * limit:
-        for kind in ("movie", "series"):
-            try:
-                cards = imdb_core.trending(kind, limit=100, lang=lang)
-            except Exception:
-                continue
-            push([c for c in cards if kids_gate.card_is_kid_genre(c)])
-            if len(out) >= 2 * limit:
-                break
-
-    out.sort(key=lambda c: -(c.get("rating") or 0))
-    return out[:limit]
+    return out
 
 
-def chart(name, limit=40, lang="fr"):
-    """Classement IMDb nomme. Leve ValueError si le nom est inconnu."""
+def chart(name, limit=40, lang="fr", max_age=None):
+    """Classement IMDb nomme. Leve ValueError si le nom est inconnu.
+
+    Les rangees Enfant (kids_*) servent le pool popularite/certifications ;
+    max_age n'influence que la borne 7 ans (G obligatoire en dessous).
+    """
     # Rangees Enfant.
     if name in KIDS_CHARTS:
-        cache_key = "kids_chart:{}:{}:{}".format(name, limit, lang)
+        kind_filter = KIDS_CHARTS[name]
+        cache_key = "kids_chart:{}:{}:{}:{}".format(name, limit, lang, max_age)
         cached = imdb_core._cache_get(cache_key)
         if cached is not None:
             return cached
-        out = _kids_chart(KIDS_CHARTS[name], limit=limit, lang=lang)
-        imdb_core._cache_set(cache_key, out, ttl=6 * 3600)
+        out = _kids_popular_pool(limit=limit, lang=lang, kind_filter=kind_filter, max_age=max_age)
+        imdb_core._cache_set(cache_key, out, ttl=2 * 3600)
         return out
 
     # Classements IMDb natifs.
