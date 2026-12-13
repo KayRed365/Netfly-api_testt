@@ -12,16 +12,23 @@ de l'age du profil ne doit jamais quitter l'API.
 Deux niveaux de controle, du plus sur au plus rapide :
 
 1. Classification (certifications) : quand on connait la fiche complete d'un titre,
-   on lit ses certifications multi-pays et on retient l'age LE PLUS ELEVE (mode strict,
-   comme le client age-rating.ts). Un seul pays laxiste ne suffit donc pas a faire
-   passer un film violent. Un titre sans aucune classification est traite comme 18+.
+   on lit ses certifications multi-pays. CHANTIER 7 (rangees Enfant vides) :
+   l'age de reference est celui du MARCHE PRIMAIRE (US puis FR puis GB/CA/AU/BR/DE,
+   le plus eleve parmi ces pays). Avant, on prenait le max sur les ~50 pays de la
+   fiche : un code exotique ambigu (l'« ID:R » indonesien lu « R » americain -> 17,
+   MV:PG, PH:PG-13...) bloquait des titres G mondiaux (Inside Out, Mickey Mouse) et
+   les rangees Enfant tombaient a 3-10 titres. La preuve adulte reste globale :
+   une classification clairement adulte (>= 16, TV-MA, NC-17, MA15+...) d'importe
+   quel pays ecarte le titre. Pride and Prejudice reste bloque pour un profil de
+   12 ans (US:TV-PG -> 13). Un titre sans aucune classification reste 18+ (le
+   gate des listes decide ensuite du fail-open tolerant pour les pools Enfant).
 
 2. Genres et type (rapide, sans requete supplementaire) : les cartes de classement et
    de recherche n'ont pas de certification. On ecarte alors tout titre dont un genre
    est clairement adulte (Horreur, Thriller, Guerre, erotique...). C'est un garde-fou
    grossier mais immediat, complete par la classification des que la fiche est chargee.
 
-Les deux gates sont volontairement stricts : en cas de doute, on cache.
+En cas de doute, on cache.
 """
 
 import re
@@ -41,8 +48,10 @@ _RATING_AGE = {
     "TOUS PUBLICS": 0, "TOUT PUBLIC": 0, "U": 0,
     "-10": 10, "-12": 12, "-16": 16, "-18": 18,
     "10": 10, "12": 12, "16": 16, "18": 18,
-    # Royaume-Uni (BBFC)
-    "UC": 0, "PG-UK": 13, "12A": 12, "15": 15, "R18": 18,
+    # Royaume-Uni (BBFC) : « U » (non prefixe) = tous publics.
+    "UC": 0, "U": 0, "PG-UK": 13, "12A": 12, "15": 15, "R18": 18,
+    # Australie (_classification courante sur les fiches multi-pays)
+    "MA15+": 18,
     # Allemagne (FSK)
     "FSK 0": 0, "FSK 6": 6, "FSK 12": 12, "FSK 16": 16, "FSK 18": 18,
     "0": 0, "6": 6,
@@ -57,6 +66,20 @@ _ADULT_GENRES = {
 
 # Garde-fou : un enfant est un profil dont max_age <= cette borne.
 _KID_CEILING = 17
+
+# Marche primaire : la classification de reference est la plus elevee parmi
+# ces pays (US d'abord, puis FR, puis les autres grands marches). Ce sont les
+# seuls codes qui decident de l'age d'un titre, hors preuve adulte.
+_PRIMARY_COUNTRIES = {"US", "FR", "GB", "CA", "AU", "BR", "DE"}
+
+# Seuil de preuve adulte : a partir de 16 ans, n'importe quel pays (US, FR,
+# AR:16, KR:18, ID:17+...) suffit a ecarter un titre d'un profil Enfant.
+_ADULT_FLOOR = 16
+
+# Classifications unambigument adultes. Un « R » isole hors US/GB n'est PAS une
+# preuve adulte : plusieurs pays ont des systemes sans rapport (l'Indonesie
+# n'utilise pas « R », IMDb liste parfois des codes orphelins).
+_ADULT_ONLY_RATINGS = {"TV-MA", "NC-17", "X", "AO", "R18", "MA15+", "18+"}
 
 
 def wants_kids_gate():
@@ -74,25 +97,59 @@ def wants_kids_gate():
     return max(0, min(max_age, _KID_CEILING))
 
 
-def _rating_to_age(rating):
+def _rating_to_age(cert):
+    """(age, preuve_adulte) pour une certification « PAYS:code », ou (None, False)."""
+    if not cert:
+        return None, False
+    country, _, rating = str(cert).partition(":")
+    country = country.strip().upper()
+    rating = rating.strip().upper()
     if not rating:
-        return None
-    key = str(rating).split(":")[-1].strip().upper()
-    if key in _RATING_AGE:
-        return _RATING_AGE[key]
-    m = re.search(r"(\d{1,2})", key)
-    return int(m.group(1)) if m else None
+        return None, False
+    # « R » sans pays americain/britannique : systeme etranger ou code orphelin
+    # (l'Indonesie n'utilise pas « R ») — on ne retient que des chiffres.
+    if rating == "R" and country not in ("US", "GB"):
+        m = re.search(r"(\d{1,2})", rating)
+        return (int(m.group(1)) if m else None), False
+    if rating in _RATING_AGE:
+        age = _RATING_AGE[rating]
+    else:
+        m = re.search(r"(\d{1,2})", rating)
+        if not m:
+            return None, False
+        age = int(m.group(1))
+    adult = age >= _ADULT_FLOOR or rating in _ADULT_ONLY_RATINGS
+    return age, adult
 
 
 def age_from_certifications(certs):
-    """Age requis le plus ELEVE parmi les classifications (mode strict).
+    """Age requis pour la barriere Enfant (marche primaire + preuve adulte).
 
     certs : liste de chaines comme ["US:TV-MA", "FR:-12"]. Vide ou None -> 18.
+
+    1. Marche primaire : l'age le plus eleve parmi US/FR/GB/CA/AU/BR/DE.
+    2. Preuve adulte : toute classification clairement adulte (>= 16) d'un
+       autre pays releve l'age (max strict). Les codes ambigus d'un pays
+       exotique ne bloquent plus un titre G mondial.
     """
     if not certs:
         return 18
-    ages = [a for a in (_rating_to_age(c) for c in certs) if a is not None]
-    return max(ages) if ages else 18
+    primary_ages = []
+    adult_proof = 0
+    loose_max = 0
+    for cert in certs:
+        age, adult = _rating_to_age(cert)
+        if age is None:
+            continue
+        loose_max = max(loose_max, age)
+        if adult:
+            adult_proof = max(adult_proof, age)
+        country = str(cert).partition(":")[0].strip().upper()
+        if country in _PRIMARY_COUNTRIES:
+            primary_ages.append(age)
+    if primary_ages:
+        return max(max(primary_ages), adult_proof)
+    return loose_max if loose_max else 18
 
 
 def card_is_adult_by_genre(card):

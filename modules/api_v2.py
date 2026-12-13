@@ -104,9 +104,18 @@ def _kids_filter(cards, max_age):
     """Applique la barriere Enfant a une liste de cartes brutes (avec imdb_id).
 
     1. Garde-fou par genre (immediat).
-    2. Classification stricte : fiche complete lue en parallele (cache 24 h cote
+    2. Classification : fiche complete lue en parallele (cache 24 h cote
        imdb_core), on ne garde que les titres dont l'age requis <= max_age.
-       Un titre dont la fiche echoue est ecarte (en cas de doute, on cache).
+
+    CHANTIER 7 (rangees Enfant sous-remplies) : deux fail-ouverts TOLERANTS,
+    limites aux cartes du pool Enfant (genre Animation/Family, deja passees
+    par les mots-cles curates Disney/Pixar/Cartoons) :
+       - fiche illisible ou echec reseau IMDb -> on garde la carte (plutot
+         qu'une rangee vide) ; les cartes hors genre enfant restent ecartees ;
+       - fiche lisible mais AUCUNE classification (les courts et series
+         Disney obscurs n'en ont pas sur IMDb) -> on garde la carte.
+    Un titre adulte (South Park, Attaque des Titans) porte toujours une
+    classification clairement adulte : il reste bloque par le gate.
     """
     if max_age is None:
         return cards
@@ -116,11 +125,17 @@ def _kids_filter(cards, max_age):
         imdb_id = card.get("imdb_id")
         if not imdb_id:
             return False
+        kid_genre = kids_gate.card_is_kid_genre(card)
         try:
             details = imdb_core.title(imdb_id)
         except Exception:
-            return False
-        return bool(details) and kids_gate.title_allowed(details, max_age)
+            details = None
+        if not details:
+            # Fail-open tolerant, reserve aux cartes de genre enfant.
+            return bool(kid_genre)
+        if not (details.get("certifications") or []) and kid_genre:
+            return True
+        return kids_gate.title_allowed(details, max_age)
 
     verdicts = list(_KIDS_POOL.map(allowed, cards))
     return [c for c, ok in zip(cards, verdicts) if ok]
@@ -163,9 +178,25 @@ def trending():
         return jsonify({"error": "classement indisponible"}), 502
     if max_age is not None:
         # Profil Enfant : ne garder que les genres Animation/Family AVANT le
-        # gate — le « most popular » est majoritairement PG-13/TV-14, le gate
-        # certifié (fail-closed) le viderait sinon (0-1 titre constaté).
+        # gate — le « most popular » est majoritairement PG-13/TV-14.
         cards = [c for c in cards if kids_gate.card_is_kid_genre(c)]
+        # CHANTIER 7 : 6-7 titres Animation/Family sur 100 au « most popular »
+        # ne rempliront jamais une rangee >= 20 apres le gate. On complete le
+        # pool par les rangees Enfant curatees (mots-cles Disney/Pixar/…),
+        # deja construites et cachees 6 h cote imdb_extra.
+        if len(cards) < 60:
+            seen = {c.get("imdb_id") for c in cards if c.get("imdb_id")}
+            for row in imdb_extra.KIDS_CHARTS:
+                try:
+                    extra = imdb_extra.chart(row, limit=100)
+                except Exception:
+                    log.exception("pool Enfant %r indisponible pour trending", row)
+                    continue
+                for c in extra:
+                    iid = c.get("imdb_id")
+                    if iid and iid not in seen:
+                        seen.add(iid)
+                        cards.append(c)
     cards = _kids_filter(cards, max_age)[: _limit(100)]
     translate.translate_fields(cards, ["synopsis"], _lang())
     return _respond_list("kind", kind, cards, 1800, max_age)
@@ -179,10 +210,12 @@ def charts():
     if name in imdb_extra.KIDS_CHARTS and max_age is None:
         max_age = 12
     try:
-        # Mode Enfant : pool forcé à 100 avant le filtre fail-closed (le paramètre
-        # limit du client ne doit pas pouvoir rapetisser le pool, sinon les
-        # rangées kids repassent sous 20 titres après filtrage).
-        pool = 100 if max_age is not None else _limit(40)
+        # Mode Enfant : pool forcé a 200 avant le filtre (le paramètre limit
+        # du client ne doit pas pouvoir rapetisser le pool, sinon les rangées
+        # kids repassent sous 20 titres après filtrage). _kids_chart sort au
+        # mieux 2 x pool titres — les mots-cles ne suffisent pas a remplir
+        # 200, le plafond reste borné par l'API suggestion IMDb.
+        pool = 200 if max_age is not None else _limit(40)
         cards = imdb_extra.chart(name, limit=pool)
     except ValueError:
         return jsonify({"error": "classement inconnu", "available": sorted(imdb_extra.ALL_CHARTS)}), 400

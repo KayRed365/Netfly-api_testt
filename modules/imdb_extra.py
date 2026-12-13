@@ -159,11 +159,18 @@ KIDS_CHARTS = {
         "pixar", "disney animated", "dreamworks animated", "pixar movie",
         "disney pixar", "dreamworks movie", "animated disney film",
         "illumination movie", "despicable me", "kung fu panda",
+        # CHANTIER 7 : pool a 51 titres, gate Enfant -> 12 titres seulement.
+        # Les classiques Pixar/animation studio, ~7 titres par mot-cle.
+        "toy story", "finding nemo", "the incredibles", "wall-e",
+        "monsters inc", "cars disney pixar",
     ],
     "kids_cartoons": [
         "cartoon series kids", "animated series children", "kids tv animation",
         "saturday morning cartoon", "cartoon for children", "animated kids show",
         "preschool series", "spongebob", "gumball", "nickelodeon cartoon",
+        # CHANTIER 7 : pool a 67 titres, gate Enfant -> 17 titres seulement.
+        "looney tunes", "tom and jerry", "peppa pig", "paw patrol",
+        "teen titans go", "flintstones",
     ],
     # CHANTIER 5 : rangee Disney dedicate, demandee pour que l'accueil d'un
     # profil Enfant ne soit jamais vide. Mots-cles classiques Disney

@@ -10,22 +10,28 @@ from modules import imdb_extra
 
 class TestRatingToAge:
     def test_connu_us(self):
-        assert kids_gate._rating_to_age("US:TV-MA") == 17
-        assert kids_gate._rating_to_age("PG-13") == 13
-        assert kids_gate._rating_to_age("G") == 0
+        assert kids_gate._rating_to_age("US:TV-MA") == (17, True)
+        assert kids_gate._rating_to_age("US:PG-13") == (13, False)
+        assert kids_gate._rating_to_age("US:G") == (0, False)
 
     def test_connu_fr(self):
-        assert kids_gate._rating_to_age("FR:-12") == 12
-        assert kids_gate._rating_to_age("FR:-18") == 18
-        assert kids_gate._rating_to_age("FR:Tous publics") == 0
+        assert kids_gate._rating_to_age("FR:-12") == (12, False)
+        assert kids_gate._rating_to_age("FR:-18") == (18, True)
+        assert kids_gate._rating_to_age("FR:Tous publics") == (0, False)
 
     def test_inconnu_tente_chiffre(self):
         # "DE:FSK 12" -> 12
-        assert kids_gate._rating_to_age("DE:FSK 12") == 12
+        assert kids_gate._rating_to_age("DE:FSK 12") == (12, False)
 
     def test_vide(self):
-        assert kids_gate._rating_to_age(None) is None
-        assert kids_gate._rating_to_age("") is None
+        assert kids_gate._rating_to_age(None) == (None, False)
+        assert kids_gate._rating_to_age("") == (None, False)
+
+    def test_chantier7_code_r_exotique_non_american(self):
+        """L'« ID:R » indonésien n'est pas le « R » américain (17+) : ignore."""
+        assert kids_gate._rating_to_age("ID:R") == (None, False)
+        assert kids_gate._rating_to_age("US:R") == (17, True)
+        assert kids_gate._rating_to_age("AU:MA15+") == (18, True)
 
 
 class TestAgeFromCertifications:
@@ -43,6 +49,25 @@ class TestAgeFromCertifications:
     def test_age_le_plus_eleve_impose(self):
         certs = ["US:PG", "FR:-12", "DE:FSK 16"]
         assert kids_gate.age_from_certifications(certs) == 16
+
+    def test_chantier7_marche_primaire_ignore_les_codes_exotiques(self):
+        """Inside Out : FR:Tous publics, aucun US — l'« ID:R » indonésien ne
+        doit plus le bloquer (avant : max tous pays = 17)."""
+        certs = ["AR:Atp", "AU:PG", "CA:TV-PG", "FR:Tous publics", "HU:12",
+                 "ID:R", "MV:PG", "PH:PG-13", "SG:PG", "ZA:PG"]
+        assert kids_gate.age_from_certifications(certs) == 13  # AU/CA/… PG
+
+    def test_chantier7_preuve_adulte_globe(self):
+        """Marché primaire laxiste mais preuve adulte claire ailleurs : bloqué."""
+        certs = ["FR:Tous publics", "US:G", "KR:18"]
+        assert kids_gate.age_from_certifications(certs) == 18
+
+    def test_chantier7_pride_and_prejudice_bloque_a_12(self):
+        certs = ["AR:10", "AU:PG", "DE:6", "IE:PG", "NO:7", "SG:PG13",
+                 "TR:13+", "GB:PG", "US:TV-PG"]
+        assert kids_gate.age_from_certifications(certs) == 13
+        assert kids_gate.title_allowed({"certifications": certs}, 12) is False
+        assert kids_gate.title_allowed({"certifications": certs}, 13) is True
 
 
 class TestWantsKidsGate:
@@ -139,9 +164,9 @@ class TestChantier5PG:
     """CHANTIER 5 : PG et TV-PG bloques pour un profil Enfant de 12 ans."""
 
     def test_pg_vaut_13(self):
-        assert kids_gate._rating_to_age("US:PG") == 13
-        assert kids_gate._rating_to_age("US:TV-PG") == 13
-        assert kids_gate._rating_to_age("GB:PG-UK") == 13
+        assert kids_gate._rating_to_age("US:PG") == (13, False)
+        assert kids_gate._rating_to_age("US:TV-PG") == (13, False)
+        assert kids_gate._rating_to_age("GB:PG-UK") == (13, False)
 
     def test_pg_bloque_a_12_visible_a_13(self):
         # Pride and Prejudice (GB:PG) ne doit plus sortir pour un profil 12 ans.
