@@ -249,17 +249,35 @@ def charts():
 
 @bp.get("/suggestions")
 def suggestions():
-    """Mots-cles chauds pour la page Recherche (3 premiers « ultra », suite « hot »)."""
+    """Mots-cles chauds pour la page Recherche (3 premiers « ultra », suite « hot »).
+
+    BUG 4 (QA 2026-12) : en profil Enfant, les trending GENERAUX ne portent pas
+    de certifications — la barriere stricte rejetait TOUTES les cartes et la
+    section « Les plus chauds » restait vide (preuve reelle :
+    /v2/suggestions?kids=1&max_age=12 -> []). Les mots-cles Enfant viennent
+    desormais du pool Enfant certifie (charts kids_*, verdict US:G/US:PG),
+    le meme mecanisme que les rangees Enfant de l'accueil.
+    """
     max_age = kids_gate.wants_kids_gate()
     try:
-        movies = imdb_core.trending("movie", limit=12)
-        series = imdb_core.trending("series", limit=12)
+        if max_age is not None:
+            movies = imdb_extra.chart("kids_pixar", limit=12, max_age=max_age)
+            series = imdb_extra.chart("kids_cartoons", limit=12, max_age=max_age)
+            if len(movies) < 8:
+                movies += [c for c in imdb_extra.chart("kids_disney", limit=24, max_age=max_age) if c.get("kind") == "movie"]
+            if len(series) < 8:
+                series += [c for c in imdb_extra.chart("kids_animation", limit=24, max_age=max_age) if c.get("kind") == "series"]
+        else:
+            movies = imdb_core.trending("movie", limit=12)
+            series = imdb_core.trending("series", limit=12)
     except Exception:
         log.exception("suggestions en echec")
         return jsonify({"items": [], "keywords": []})
     if max_age is not None:
-        movies = _kids_filter(movies, max_age)
-        series = _kids_filter(series, max_age)
+        # Les cartes du pool Enfant portent deja leurs certifications :
+        # reaffirmation avec le verdict pool, comme les rangees kids_*.
+        movies = _kids_filter(movies, max_age, kid_pool=True)
+        series = _kids_filter(series, max_age, kid_pool=True)
 
     ranked = []
     for index, pair in enumerate(zip(movies, series)):
