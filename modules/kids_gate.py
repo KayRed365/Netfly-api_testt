@@ -23,6 +23,15 @@ Deux niveaux de controle, du plus sur au plus rapide :
    12 ans (US:TV-PG -> 13). Un titre sans aucune classification reste 18+ (le
    gate des listes decide ensuite du fail-open tolerant pour les pools Enfant).
 
+   PHASE 3.2 (QA 2026-12 — « Gravity Falls n'est pas disponible pour les
+   12 ans et moins ») : le max PARMI les marches primaires etait encore trop
+   dur. Gravity Falls porte US:TV-Y7 (7) MAIS AUSSI CA:PG (13) : max(7,13)=13
+   > 12 -> bloquee a tort. Desormais le marche primaire est choisi PAR ORDRE :
+   US d'abord ; si les US ne classent pas le titre, FR, puis GB/CA/AU/BR/DE.
+   Un seul pays de reference decide de l'age de base ; la preuve adulte
+   globale (>= 16, codes adultes univoques) releve toujours l'age. C'est la
+   meme regle que le client (netfly-pwa src/lib/age-rating.ts).
+
 2. Genres et type (rapide, sans requete supplementaire) : les cartes de classement et
    de recherche n'ont pas de certification. On ecarte alors tout titre dont un genre
    est clairement adulte (Horreur, Thriller, Guerre, erotique...). C'est un garde-fou
@@ -77,10 +86,11 @@ _ADULT_GENRES = {
 # Garde-fou : un enfant est un profil dont max_age <= cette borne.
 _KID_CEILING = 17
 
-# Marche primaire : la classification de reference est la plus elevee parmi
-# ces pays (US d'abord, puis FR, puis les autres grands marches). Ce sont les
-# seuls codes qui decident de l'age d'un titre, hors preuve adulte.
-_PRIMARY_COUNTRIES = {"US", "FR", "GB", "CA", "AU", "BR", "DE"}
+# PHASE 3.2 : marche primaire PAR ORDRE (plus « le max parmi »). US d'abord :
+# c'est le marche de production dominant sur IMDb et le plus finement classe
+# (TV-Y7 pour Gravity Falls). FR en deuxieme ; les autres grands marches en
+# repli. Un seul pays de reference decide de l'age de base.
+_PRIMARY_ORDER = ("US", "FR", "GB", "CA", "AU", "BR", "DE")
 
 # Seuil de preuve adulte : a partir de 16 ans, n'importe quel pays (US, FR,
 # AR:16, KR:18, ID:17+...) suffit a ecarter un titre d'un profil Enfant.
@@ -211,14 +221,18 @@ def age_from_certifications(certs):
 
     certs : liste de chaines comme ["US:TV-MA", "FR:-12"]. Vide ou None -> 18.
 
-    1. Marche primaire : l'age le plus eleve parmi US/FR/GB/CA/AU/BR/DE.
+    1. Marche primaire PAR ORDRE (PHASE 3.2) : US decide ; si les US ne
+       classent pas le titre, FR, puis GB/CA/AU/BR/DE. L'age de base est le
+       plus eleve parmi les classifications DU SEUL pays de reference — plus
+       jamais le max multi-pays qui hissait Gravity Falls (US:TV-Y7 + CA:PG)
+       a 13 ans et la bloquait pour un profil de 12 ans.
     2. Preuve adulte : toute classification clairement adulte (>= 16) d'un
        autre pays releve l'age (max strict). Les codes ambigus d'un pays
        exotique ne bloquent plus un titre G mondial.
     """
     if not certs:
         return 18
-    primary_ages = []
+    by_country = {}
     adult_proof = 0
     loose_max = 0
     for cert in certs:
@@ -229,10 +243,12 @@ def age_from_certifications(certs):
         if adult:
             adult_proof = max(adult_proof, age)
         country = str(cert).partition(":")[0].strip().upper()
-        if country in _PRIMARY_COUNTRIES:
-            primary_ages.append(age)
-    if primary_ages:
-        return max(max(primary_ages), adult_proof)
+        known = by_country.get(country)
+        if known is None or age > known:
+            by_country[country] = age
+    for country in _PRIMARY_ORDER:
+        if country in by_country:
+            return max(by_country[country], adult_proof)
     return loose_max if loose_max else 18
 
 
