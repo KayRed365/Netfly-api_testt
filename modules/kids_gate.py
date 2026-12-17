@@ -96,10 +96,22 @@ _PRIMARY_ORDER = ("US", "FR", "GB", "CA", "AU", "BR", "DE")
 # AR:16, KR:18, ID:17+...) suffit a ecarter un titre d'un profil Enfant.
 _ADULT_FLOOR = 16
 
-# Classifications unambigument adultes. Un « R » isole hors US/GB n'est PAS une
+# Classifications unambiguement adultes. Un « R » isole hors US/GB n'est PAS une
 # preuve adulte : plusieurs pays ont des systemes sans rapport (l'Indonesie
 # n'utilise pas « R », IMDb liste parfois des codes orphelins).
-_ADULT_ONLY_RATINGS = {"TV-MA", "NC-17", "X", "AO", "R18", "MA15+", "18+"}
+#
+# CHANTIER 2 (QA 2026-12-17) : « 18+ » SORT du set. C'est un SUFFIXE GENERIQUE
+# que plusieurs pays accolent a leur code local (RU:18+, TR:18+, ID:18+...) et
+# IMDb agregge parfois DEUX classifications du meme pays contradictoires —
+# preuve reelle : My Little Pony porte « RU:0+ » ET « RU:18+ » sur la meme
+# fiche ; Lightyear porte TR:18+ alors que l'US:PG. Avec 250 certifications
+# par fiche (le relevé complet), ces codes exotiques surgissent partout et
+# niquaient des titres G mondiaux — exactement la classe de bug corrige par
+# le CHANTIER 7 (ID:R indonésien) et le BUG 3 (MY:18PL sur le Grinch).
+# Le chiffre d'un code exotique continue de decider du MARCHE PRIMAIRE quand
+# son pays est le premier classé (ID:16+ seul sur la fiche -> 16) et reste lu
+# par l'extraction numérique ; il ne releve plus un titre G mondial.
+_ADULT_ONLY_RATINGS = {"TV-MA", "NC-17", "X", "AO", "R18", "MA15+"}
 
 # ---------------------------------------------------------------------------
 # CHANTIER TOP ENFANT v3 : pool des rangees Enfant (kids_*).
@@ -158,7 +170,11 @@ def _rating_to_age(cert):
         if not m:
             return None, False
         age = int(m.group(1))
-    adult = age >= _ADULT_FLOOR or rating in _ADULT_ONLY_RATINGS
+    # CHANTIER 2 : la preuve adulte est reservee aux codes UNIVOQUES
+    # (_ADULT_ONLY_RATINGS). Un chiffre etranger >= 16 ne releve PLUS un
+    # titre G mondial (parite avec le client age-rating.ts, BUG 3) : le pays
+    # du code decide du marche primaire quand c'est LUI le premier classé.
+    adult = rating in _ADULT_ONLY_RATINGS
     return age, adult
 
 
@@ -291,3 +307,31 @@ def title_allowed(details, max_age):
     if max_age is None:
         return True
     return age_from_certifications(details.get("certifications")) <= max_age
+
+
+# ---------------------------------------------------------------------------
+# CHANTIER 2 — source INDEPENDANTE : Common Sense Media (age recommande).
+#
+# La classification IMDb (MPAA US, CNC FR, BBFC GB, FSK DE...) reste le marche
+# primaire, mais la mission QA demande une source INDEPENDANTE, orientee
+# « adaptation reelle d'un enfant » : Death Note porte US:TV-14 (14 ans) mais
+# CSM recommande 16+ ; un documentaire TV-G passe la classification mais
+# n'est pas un contenu « Enfant ». Regle retenue, le PLUS STRICT GAGNE :
+#   - CSM connu ET > max_age -> titre bloque (Death Note 16 > 12) ;
+#   - CSM inconnu (fiche absente, amont indisponible) -> la classification
+#     IMDb decide seule (l'absence d'une fiche CSM ne bloque JAMAIS).
+# Les ages sont caches 7 jours (fiche trouvee) / 2 jours (fiche absente) et
+# le budget de consultation est borne (csm_ages_for) : chaque construction
+# de rangee consulte au plus N fiches CSM.
+# ---------------------------------------------------------------------------
+
+
+def csm_verdict(card, max_age):
+    """True si la carte est BLOQUEE par Common Sense Media (le plus strict).
+
+    card doit porter csm_age (entier) ou rien. max_age None -> jamais bloque.
+    """
+    if max_age is None:
+        return False
+    age = card.get("csm_age")
+    return isinstance(age, int) and age > max_age

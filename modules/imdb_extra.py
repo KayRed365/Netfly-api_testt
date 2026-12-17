@@ -41,7 +41,7 @@ Repartition des rangees (labels inchanges cote PWA) :
 
 import logging
 
-from . import imdb_core, kids_gate
+from . import imdb_core, kids_gate, kids_sources
 
 log = logging.getLogger("netfly.imdb.extra")
 
@@ -216,6 +216,16 @@ def chart(name, limit=40, lang="fr", max_age=None):
     Les rangees Enfant (kids_*) servent le pool popularite/certifications ;
     max_age n'influence que la borne 7 ans (G obligatoire en dessous).
     """
+    # CHANTIER 2 : sections thematiques par filmographie officielle verifiee.
+    if name in kids_sources.SECTIONS:
+        cache_key = "kids_official:{}:{}:{}:{}".format(name, limit, lang, max_age)
+        cached = imdb_core._cache_get(cache_key)
+        if cached is not None:
+            return cached
+        out = _kids_official_cards(name, lang=lang, max_age=max_age)[: 2 * max(1, int(limit or 40))]
+        imdb_core._cache_set(cache_key, out, ttl=2 * 3600)
+        return out
+
     # Rangees Enfant.
     if name in KIDS_CHARTS:
         kind_filter = KIDS_CHARTS[name]
@@ -248,4 +258,168 @@ def chart(name, limit=40, lang="fr", max_age=None):
     ]
     out = [item for item in out if item.get("imdb_id")]
     imdb_core._cache_set(cache_key, out, ttl=6 * 3600)
+    return out
+
+# ---------------------------------------------------------------------------
+# CHANTIER 2 (QA 2026-12-17) — sections thematiques OFFICIELLES et
+# « Les mieux notes » Enfant.
+#
+# 1. kids_sources.SECTIONS (Pixar / Disney / Cartoons) : filmographies
+#    canoniques dont CHAQUE identifiant IMDb a ete resolu puis confirme par
+#    tools/build_kids_lists.py. Au rendu, un identifiant qui ne correspond
+#    plus au fragment attendu (fiche deplacee, fusion IMDb) est AUTO-REJETE :
+#    jamais un faux titre a l'ecran.
+#
+# 2. kid_top_chart(kind, ...) : « Les mieux notes » d'un profil Enfant. Le
+#    classement TOP_RATED_* general n'est PAS un contenu Enfant (preuve du
+#    2026-12-17 : Death Note, Star Wars, documentaires Planet Earth dedans).
+#    La rangee vient du pool Enfant certifie (Animation/Family +
+#    certifications + CSM), trie par NOTE IMDb decroissante, avec le verdict
+#    strict title_allowed en plus de kid_pool_verdict (le plus strict des
+#    deux gagne). Pour les 12 ans et moins, les documentaires en sont
+#    exclus : la rangee « Les mieux notes » d'un jeune enfant est du
+#    CONTENU ENFANT, pas du tout-public.
+# ---------------------------------------------------------------------------
+
+_OFFICIAL_FIELDS = """
+  id
+  titleText { text }
+  originalTitleText { text }
+  titleType { id }
+  releaseYear { year }
+  runtime { seconds }
+  ratingsSummary { aggregateRating voteCount }
+  plot { plotText { plainText } }
+  genres { genres { text } }
+  primaryImage { url }
+  certificates(first: 250) { edges { node { rating country { id } } } }
+"""
+
+
+def _kids_official_cards(name, lang="fr", max_age=None):
+    """Cartes d'une section officielle (kids_sources), verdict Enfant complet."""
+    from . import csm
+
+    entries = kids_sources.SECTIONS.get(name) or []
+    out = []
+    for i in range(0, len(entries), 20):
+        chunk = entries[i:i + 20]
+        parts = [
+            't{index}: title(id: "{imdb_id}") {{{fields}}}'.format(
+                index=index, imdb_id=iid, fields=_OFFICIAL_FIELDS
+            )
+            for index, (iid, _frag) in enumerate(chunk)
+        ]
+        q = "query Batch {\n" + "\n".join(parts) + "\n}"
+        try:
+            data = imdb_core._gql(q, {}, lang=lang, timeout=20)
+        except Exception:
+            log.exception("section officielle %s : GraphQL en echec", name)
+            continue
+        for index, (iid, frag) in enumerate(chunk):
+            raw = data.get("t{}".format(index)) or {}
+            card = _official_card(raw, frag)
+            if card is None:
+                continue
+            # Un seul re-essai : IMDb repond parfois avec des certifications
+            # tronquees (cache GraphQL partiel) — un verdict rejete alors qu'il
+            # n'y a AUCUNE certification US est suspect, on re-demande la fiche.
+            if not _official_verdict(card, max_age) and not kids_gate.us_certifications(card):
+                try:
+                    retry = imdb_core._gql(
+                        'query R {{ title(id: "{iid}") {{{fields}}} }}'.format(
+                            iid=iid, fields=_OFFICIAL_FIELDS
+                        ),
+                        {},
+                        lang=lang,
+                        timeout=20,
+                    ).get("title") or {}
+                    card = _official_card(retry, frag)
+                    if card is None:
+                        continue
+                except Exception:
+                    pass
+            if not _official_verdict(card, max_age):
+                continue
+            out.append(card)
+    csm.csm_ages_for(out, max_titles=25)
+    out = [c for c in out if not kids_gate.csm_verdict(c, max_age)]
+    out.sort(key=lambda c: (c.get("rating") or 0), reverse=True)
+    log.info("[kids-official] %s : %d titres retenus (max_age=%s)", name, len(out), max_age)
+    return out
+
+
+def _official_card(raw, frag):
+    """Carte d'une fiche officielle, AUTO-REJETEE si le titre ne recoupe pas."""
+    if not raw or not raw.get("id"):
+        return None
+    title = ((raw.get("titleText") or {}).get("text") or "")
+    original = ((raw.get("originalTitleText") or {}).get("text") or "")
+    if frag not in title.lower() and frag not in original.lower():
+        log.info("[kids-official] identifiant deplace : %s -> %r", raw.get("id"), title)
+        return None
+    card = imdb_core._card_from_chart_node(raw, rank=None)
+    if not card.get("poster") or not (card.get("poster") or {}).get("card"):
+        return None
+    type_id = (raw.get("titleType") or {}).get("id") or ""
+    card["kind"] = imdb_core._kind_from_type(type_id)
+    return card
+
+
+def _official_verdict(card, max_age):
+    """Verdict Enfant d'une carte officielle (section franchise).
+
+    Les sections Pixar/Disney/Cartoons sont des FILMOGRAPHIES CURATÉES : la
+    liste elle-même est la barrière primaire (chaque identifiant a été
+    résolu et confirmé par tools/build_kids_lists.py). Le verdict applique
+    la directive du pool (« certificates=US:G,US:PG » + équivalents TV,
+    PG-13/TV-14/R rejetés) + le genre enfant + Common Sense Media (le plus
+    strict gagne). PAS de title_allowed strict : les PG (13) sont le coeur
+    de ces franchises (Cars, Ratatouille, Coco...) et la mission exige
+    >= 15 titres par section sur un profil de 12 ans.
+    """
+    if not card.get("imdb_id"):
+        return False
+    if not kids_gate.card_is_kid_genre(card):
+        return False
+    if not kids_gate.kid_pool_verdict(card, max_age):
+        return False
+    return True
+
+
+def kid_top_chart(kind, limit=40, lang="fr", max_age=12):
+    """« Les mieux notes » d'un profil Enfant : pool Enfant certifie trie par
+    note IMDb decroissante, verdict strict, documentaires exclus pour <= 12 ans.
+
+    kind : 'movie' ou 'series'.
+    """
+    from . import csm
+
+    kind_filter = "movie" if kind == "movie" else "series"
+    cache_key = "kids_top:{}:{}:{}:{}".format(kind_filter, limit, lang, max_age)
+    cached = imdb_core._cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    # Le verdict strict title_allowed retire les PG (13) d'un profil 12 ans :
+    # il faut donc scanner le pool EN PROFONDEUR pour retrouver assez de
+    # titres tout public (G/TV-Y/TV-G/TV-Y7) — le pool demande 3x plus de
+    # cartes que la rangee finale.
+    cards = _kids_popular_pool(limit=max(60, 3 * int(limit or 40)), lang=lang,
+                               kind_filter=kind_filter, max_age=max_age)
+    out = []
+    for card in cards:
+        if not kids_gate.title_allowed(card, max_age):
+            continue
+        if max_age is not None and max_age <= 12:
+            genres = {str(g).strip().lower() for g in card.get("genres") or []}
+            if "documentaire" in genres or "documentary" in genres:
+                continue
+        out.append(card)
+    csm.csm_ages_for(out, max_titles=25)
+    out = [c for c in out if not kids_gate.csm_verdict(c, max_age)]
+    out.sort(key=lambda c: (c.get("rating") or 0), reverse=True)
+    out = out[: 2 * max(1, int(limit or 40))]
+    imdb_core._cache_set(cache_key, out, ttl=2 * 3600)
+    log.info("[kids-top] %s max_age=%s : %d titres", kind_filter, max_age, len(out))
     return out

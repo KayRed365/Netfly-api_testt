@@ -46,7 +46,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from flask import Blueprint, jsonify, request
 
-from . import imdb_core, imdb_extra, kids_gate, source_link, sources_fs, sources_onyx, translate, tvmaze
+from . import csm, imdb_core, imdb_extra, kids_gate, source_link, sources_fs, sources_onyx, translate, tvmaze
 
 log = logging.getLogger("netfly.v2")
 bp = Blueprint("v2", __name__, url_prefix="/v2")
@@ -160,7 +160,16 @@ def _kids_filter(cards, max_age, kid_pool=False):
         return kids_gate.title_allowed(details, max_age)
 
     verdicts = list(_KIDS_POOL.map(allowed, cards))
-    return [c for c, ok in zip(cards, verdicts) if ok]
+    kept = [c for c, ok in zip(cards, verdicts) if ok]
+    # CHANTIER 2 — source indépendante Common Sense Media, le plus strict
+    # gagne : une carte dont l'âge CSM dépasse le profil est retirée même si
+    # la classification IMDb la laissait passer (fiche partielle, marché
+    # exotique...). Budget borné (csm_ages_for) : au plus 12 fiches CSM par
+    # construction de rangee, resultats caches 7 j / 2 j.
+    if kept:
+        csm.csm_ages_for(kept, max_titles=12)
+        kept = [c for c in kept if not kids_gate.csm_verdict(c, max_age)]
+    return kept
 
 
 def _respond_list(payload_key, value, cards, ttl, max_age):
@@ -241,6 +250,18 @@ def charts():
             # rapetisser le pool, sinon les rangees kids repassent sous
             # 20 titres. Chaque rangee renvoie au plus 60 cartes (2 x limit).
             cards = imdb_extra.chart(name, limit=30, max_age=max_age)
+        elif max_age is not None and name in ("top_movies", "top_series"):
+            # CHANTIER 2 (QA 2026-12-17) : « Les mieux notés » d'un profil
+            # restreint n'est PAS le classement TOP_RATED general — preuve
+            # réelle : Death Note (US:TV-MA), Star Wars (US:PG) et les
+            # documentaires Planet Earth y figuraient devant un profil de
+            # 12 ans. La rangee vient du pool Enfant certifié trié par NOTE
+            # IMDb décroissante (kid_top_chart) ; à 13-16 ans, le classement
+            # général reste servi (sa barrière stricte admet les PG).
+            cards = imdb_extra.kid_top_chart(
+                "movie" if name == "top_movies" else "series",
+                limit=_limit(40), lang=_lang(), max_age=max_age,
+            )
         else:
             cards = imdb_extra.chart(name, limit=_limit(40))
     except ValueError:

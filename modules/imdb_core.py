@@ -180,7 +180,7 @@ query Chart($type: ChartTitleType!, $first: Int!) {
         # CHANTIER TOP ENFANT v3 : certifications sur la carte (marche primaire
         # US + preuve adulte multi-pays, cf. kids_gate). Chart et search n'ont
         # plus à re-télécharger la fiche complète pour filtrer un profil Enfant.
-        certificates(first: 50) { edges { node { rating country { id } } } }
+        certificates(first: 250) { edges { node { rating country { id } } } }
       }
     }
   }
@@ -217,7 +217,7 @@ query KidsPopular($first: Int!, $after: String) {
           plot { plotText { plainText } }
           genres { genres { text } }
           primaryImage { url width height }
-          certificates(first: 50) { edges { node { rating country { id } } } }
+          certificates(first: 250) { edges { node { rating country { id } } } }
         }
       }
     }
@@ -238,11 +238,17 @@ query Title($id: ID!) {
     ratingsSummary { aggregateRating voteCount }
     plot { plotText { plainText } }
     genres { genres { text } }
-    # 50 et pas 3 : la locale fr ne renvoie que les 3 premiers pays, souvent
+    # 250 et pas 3 : la locale fr ne renvoie que les 3 premiers pays, souvent
     # tous « tout public » (ex. Pride & Prejudice : AR/AU/BE sans GB:PG), et
     # la barrière Enfant passait alors sous 13 ans. Avec 50, max() des âges
-    # voit les certifications strictes (GB:PG, US:TV-PG, ...).
-    certificates(first: 50) { edges { node { rating country { id } } } }
+    # voyait les certifications strictes (GB:PG, US:TV-PG, ...) MAIS la liste
+    # est triée ALPHABÉTIQUEMENT PAR PAYS : à 50 entrées, « US » (fin de
+    # l'alphabet) était TRONQUÉ pour les titres très classés — preuve réelle
+    # du 2026-12-17 : Death Note s'arrêtait à GB:15 (US:TV-MA absent → le
+    # marché primaire FR:12 le laissait passer à 12 ans) et Star Wars à
+    # PT:M/12 (US:PG absent → FR:Tous publics → 0). Avec 250, la fiche est
+    # complète : Death Note = US:TV-MA → 18, Star Wars = US:PG → 13.
+    certificates(first: 250) { edges { node { rating country { id } } } }
     primaryImage { url width height }
     images(first: 12) { edges { node { url width height caption { plainText } } } }
     primaryVideos(first: 1) {

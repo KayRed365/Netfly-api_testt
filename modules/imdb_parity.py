@@ -47,7 +47,7 @@ _Q = {
       releaseDates(first: 40) { edges { node { day month year country { id } } } }
       runtime { seconds }
     """,
-    "certs": "certificates(first: 40) { edges { node { rating country { id } } } }",
+    "certs": "certificates(first: 250) { edges { node { rating country { id } } } }",
     "money": """
       productionBudget { budget { amount currency } }
       lifetimeGross(boxOfficeArea: WORLDWIDE) { total { amount currency } }
