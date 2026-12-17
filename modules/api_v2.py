@@ -250,14 +250,17 @@ def charts():
             # rapetisser le pool, sinon les rangees kids repassent sous
             # 20 titres. Chaque rangee renvoie au plus 60 cartes (2 x limit).
             cards = imdb_extra.chart(name, limit=30, max_age=max_age)
-        elif max_age is not None and name in ("top_movies", "top_series"):
+        elif max_age is not None and max_age <= 12 and name in ("top_movies", "top_series"):
             # CHANTIER 2 (QA 2026-12-17) : « Les mieux notés » d'un profil
             # restreint n'est PAS le classement TOP_RATED general — preuve
             # réelle : Death Note (US:TV-MA), Star Wars (US:PG) et les
             # documentaires Planet Earth y figuraient devant un profil de
             # 12 ans. La rangee vient du pool Enfant certifié trié par NOTE
-            # IMDb décroissante (kid_top_chart) ; à 13-16 ans, le classement
-            # général reste servi (sa barrière stricte admet les PG).
+            # IMDb décroissante (kid_top_chart) — réservé aux profils <= 12 :
+            # à 13-16 ans, le classement GÉNÉRAL reste servi (mission QA : un
+            # profil de 16 ans doit retrouver Star Wars, PG = 13 <= 16, dans
+            # « Les mieux notés », tandis que Death Note, US:TV-MA -> 17, y
+            # reste bloqué).
             cards = imdb_extra.kid_top_chart(
                 "movie" if name == "top_movies" else "series",
                 limit=_limit(40), lang=_lang(), max_age=max_age,
