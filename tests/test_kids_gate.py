@@ -52,10 +52,17 @@ class TestAgeFromCertifications:
 
     def test_chantier7_marche_primaire_ignore_les_codes_exotiques(self):
         """Inside Out : FR:Tous publics, aucun US — l'« ID:R » indonésien ne
-        doit plus le bloquer (avant : max tous pays = 17)."""
+        doit plus le bloquer (avant : max tous pays = 17). PHASE 3.2 : le
+        marché primaire PAR ORDRE (US absent -> FR décide) donne 0 ; les
+        codes PG des marchés de repli (AU/CA/…) et l'« ID:R » exotique non
+        univoque ne relèvent plus l'âge — même règle que le client
+        (netfly-pwa age-rating.ts)."""
         certs = ["AR:Atp", "AU:PG", "CA:TV-PG", "FR:Tous publics", "HU:12",
                  "ID:R", "MV:PG", "PH:PG-13", "SG:PG", "ZA:PG"]
-        assert kids_gate.age_from_certifications(certs) == 13  # AU/CA/… PG
+        assert kids_gate.age_from_certifications(certs) == 0  # FR:Tous publics
+        # Sans FR, le premier marché de repli qui classe décide : AU/CA PG.
+        certs_no_fr = [c for c in certs if not c.startswith("FR:")]
+        assert kids_gate.age_from_certifications(certs_no_fr) == 13
 
     def test_chantier7_preuve_adulte_globe(self):
         """Marché primaire laxiste mais preuve adulte claire ailleurs : bloqué."""
@@ -169,9 +176,17 @@ class TestChantier5PG:
         assert kids_gate._rating_to_age("GB:PG-UK") == (13, False)
 
     def test_pg_bloque_a_12_visible_a_13(self):
-        # Pride and Prejudice (GB:PG) ne doit plus sortir pour un profil 12 ans.
-        assert kids_gate.title_allowed({"certifications": ["GB:PG", "FR:Tous publics"]}, 12) is False
+        # CHANTIER 5 : PG = 13 — bloqué pour un profil 12 ans dès que le
+        # marché primaire retenu porte PG (PHASE 3.2 : FR absent sinon
+        # « FR:Tous publics » décide avant GB).
+        assert kids_gate.title_allowed({"certifications": ["GB:PG"]}, 12) is False
         assert kids_gate.title_allowed({"certifications": ["GB:PG"]}, 13) is True
+
+    def test_phase32_marche_primaire_fr_devant_gb(self):
+        # PHASE 3.2 : FR (2e marché) décide avant GB (3e) — un GB:PG ne
+        # bloque pas un titre que FR classe « Tous publics ».
+        assert kids_gate.title_allowed({"certifications": ["GB:PG", "FR:Tous publics"]}, 12) is True
+        assert kids_gate.age_from_certifications(["GB:PG", "FR:Tous publics"]) == 0
 
 
 class TestChantier5DisneyRow:

@@ -147,9 +147,15 @@ def _kids_filter(cards, max_age, kid_pool=False):
         except Exception:
             details = None
         if not details:
-            # Fail-open tolerant, reserve aux cartes de genre enfant.
-            return bool(kid_genre)
-        if not (details.get("certifications") or []) and kid_genre:
+            # CHANTIER 3 (recadrage 17/12) : le fail-open tolerant est RESERVE
+            # aux pools Enfant curates (kid_pool=True : rangees kids_*, pools
+            # trending/search deja tries Animation/Family). Sur les rangees
+            # GENERALES (top_movies, top_series, popular_*), il est FAIL-CLOSED :
+            # la preuve du 17/12 — /v2/charts?name=top_series&kids=1&max_age=12
+            # renvoyait « Death Note » (genre Animation) parce que la lecture de
+            # sa fiche avait echoue et que ce fail-open l'admettait.
+            return bool(kid_pool and kid_genre)
+        if not (details.get("certifications") or []) and kid_pool and kid_genre:
             return True
         return kids_gate.title_allowed(details, max_age)
 
