@@ -28,6 +28,9 @@ import logging
 import re
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+_CSM_POOL = ThreadPoolExecutor(max_workers=6)
 
 log = logging.getLogger("netfly.csm")
 
@@ -37,7 +40,7 @@ _UA = (
 )
 _AGE_RE = re.compile(r'data-age="(\d{1,2})"')
 _TITLE_RE = re.compile(r'data-title="([^"]{1,120})"')
-_TIMEOUT_S = 6.0
+_TIMEOUT_S = 4.0
 
 # Cache processus (celui d'imdb_core) : slug -> valeur. Les 404 sont negatif
 # (None). La memoire de secours n'assure que les tests unitaires sans reseau.
@@ -156,13 +159,19 @@ def csm_ages_for(cards, max_titles=25):
     les resultats (y compris les echecs) sont caches, donc les appels suivants
     de la meme rangee ne re-demandent rien.
     """
-    done = 0
+    todo = []
     for card in cards or []:
-        if done >= max_titles:
+        if len(todo) >= max_titles:
             break
-        if "csm_age" in card:
-            continue  # deja consulté (y compris echec « miss »)
-        age = csm_age(card.get("title"), card.get("kind"), card.get("year"))
-        card["csm_age"] = age
-        done += 1
+        if "csm_age" not in card:
+            todo.append(card)
+    if not todo:
+        return cards
+
+    def enrich(card):
+        card["csm_age"] = csm_age(card.get("title"), card.get("kind"), card.get("year"))
+
+    # CHANTIER 2 (charge CI) : consultations PARALLELES (6 fils) — une rangee
+    # froide ne bloque plus un worker gunicorn pendant N x timeout.
+    list(_CSM_POOL.map(enrich, todo))
     return cards

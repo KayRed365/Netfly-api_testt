@@ -167,7 +167,7 @@ def _kids_filter(cards, max_age, kid_pool=False):
     # exotique...). Budget borné (csm_ages_for) : au plus 12 fiches CSM par
     # construction de rangee, resultats caches 7 j / 2 j.
     if kept:
-        csm.csm_ages_for(kept, max_titles=12)
+        csm.csm_ages_for(kept, max_titles=6)
         kept = [c for c in kept if not kids_gate.csm_verdict(c, max_age)]
     return kept
 

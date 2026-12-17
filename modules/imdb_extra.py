@@ -342,7 +342,7 @@ def _kids_official_cards(name, lang="fr", max_age=None):
             if not _official_verdict(card, max_age):
                 continue
             out.append(card)
-    csm.csm_ages_for(out, max_titles=25)
+    csm.csm_ages_for(out, max_titles=12)
     out = [c for c in out if not kids_gate.csm_verdict(c, max_age)]
     out.sort(key=lambda c: (c.get("rating") or 0), reverse=True)
     log.info("[kids-official] %s : %d titres retenus (max_age=%s)", name, len(out), max_age)
@@ -416,7 +416,7 @@ def kid_top_chart(kind, limit=40, lang="fr", max_age=12):
             if "documentaire" in genres or "documentary" in genres:
                 continue
         out.append(card)
-    csm.csm_ages_for(out, max_titles=25)
+    csm.csm_ages_for(out, max_titles=12)
     out = [c for c in out if not kids_gate.csm_verdict(c, max_age)]
     out.sort(key=lambda c: (c.get("rating") or 0), reverse=True)
     out = out[: 2 * max(1, int(limit or 40))]
