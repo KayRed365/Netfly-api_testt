@@ -130,9 +130,150 @@ _KID_US_CERTS = {"G", "TV-Y", "TV-G", "TV-Y7", "TV-Y7-FV", "PG", "TV-PG"}
 # un autre code US « kid » coexiste (ex. Black Clover : TV-14 + TV-PG).
 _US_TOO_OLD = {"PG-13", "TV-14", "R", "NC-17", "X", "AO", "TV-MA", "MA15+", "18+"}
 
+# Codes US « tout public / petites enfances » : leur PRESENCE dans le marche
+# primaire est la note de base de la serie. Les codes PG/TV-PG qui coexistent
+# (speciaux, episodes ponctuels) ne relevent PAS l'age au-dela (mission P1 :
+# Phineas and Ferb portait TV-G + TV-Y7 + TV-PG et etait bloque a 13).
+_KID_BASE_US = {"G": 0, "TV-Y": 0, "TV-G": 0, "TV-Y7": 7, "TV-Y7-FV": 7}
+
 # Pour un profil de moins de 7 ans : uniquement les codes « tout public » US.
 _US_ALL_AGES = {"G", "TV-Y", "TV-G"}
 
+# ---------------------------------------------------------------------------
+# MISSION P1 (QA 2026-12-18 — « le filtre Enfant bloque des dessins animes
+# legitimes »). Regle d'autorisation Enfant pour les profils <= 12 ans :
+# UN TITRE EST AUTORISE SI UNE SEULE de ces conditions suffit :
+#   (a) CSM connu et <= max_age (source independante, orientee « adaptation
+#       reelle d'un enfant ») ;
+#   (b) genre Animation/Family ET codes du marche primaire tous <= PG
+#       (au moins un code US du pool, aucun code strictement au-dessus) ;
+#   (c) titre marque « kids » par CSM — couvert par (a) (csm_age <= 12).
+# Toujours bloquant, quelle que soit la regle :
+#   - un code adulte UNIVOQUE (TV-MA, NC-17, X, AO, R18, MA15+) ;
+#   - CSM > max_age (le plus strict gagne — regle CHANTIER 2 conservee).
+# Effets concrets (verifies en prod le 2026-12-18) :
+#   Toy Story 5 (US:PG + Animation)  : 403 -> 200  (regle b)
+#   Hexed 2026 (US:PG + Animation)   : 403 -> 200  (regle b)
+#   Phineas and Ferb (TV-G/TV-Y7/TV-PG) : 403 -> 200 (note de base TV-Y7/TV-G)
+#   The Looney Tunes Show (TV-PG + TV-Y7) : 403 -> 200 (note de base TV-Y7)
+#   Pride and Prejudice (US:PG, non anime) : bloque a 12 (CHANTIER 5 conserve)
+#   Death Note (TV-14, CSM 16) / Black Clover (TV-14) : restent bloques.
+# ---------------------------------------------------------------------------
+
+
+def kid_title_age(certs, genres=None, csm_age=None):
+    """Age Enfant (profils <= 12 ans, mission P1). 18 = bloque.
+
+    Ordre de decision :
+      1. code adulte univoque -> 18 (aucune clemence) ;
+      2. CSM connu -> l'age CSM DECIDE seul (regle a : CSM <= max_age autorise,
+         CSM > max_age bloque) ;
+      3. marche primaire US : un code au-dessus du plafond (PG-13, TV-14, R...)
+         -> 18 ; un code « tout public » (G/TV-Y/TV-G/TV-Y7/TV-Y7-FV) donne la
+         note de base (0-7) et les PG/TV-PG coexistants ne relevent PAS ; sinon
+         PG/TV-PG seuls -> genre enfant ? 7 : 13 (CHANTIER 5 conserve hors
+         Animation/Family) ;
+      4. marche primaire non-US (FR/GB numeriques...) -> age_from_certifications ;
+      5. aucune classification exploitable -> repli genres (adulte -> 18,
+         enfant -> 0, sinon 16).
+    """
+    cert_list = list(certs or [])
+
+    # 1. Preuve adulte univoque : aucune clemence possible.
+    for cert in cert_list:
+        rating = str(cert).partition(":")[2].strip().upper()
+        if rating in _ADULT_ONLY_RATINGS:
+            return 18
+
+    # 2. CSM connu : il decide seul (mission P1, regle a).
+    if isinstance(csm_age, int) and csm_age >= 0:
+        return max(csm_age, _adult_proof_age(cert_list))
+
+    us_codes = set()
+    for cert in cert_list:
+        country, _, rating = str(cert).partition(":")
+        if country.strip().upper() == "US" and rating.strip():
+            us_codes.add(rating.strip().upper())
+    if us_codes:
+        # 3a. Un code au-dessus du plafond rejette (Black Clover, Wildwood...).
+        if us_codes & _US_TOO_OLD:
+            return 18
+        for rating in us_codes:
+            age, adult = _rating_to_age("US:{}".format(rating))
+            if adult or (age is not None and age >= 14):
+                return 18
+        # 3b. Note de base : le meilleur code « tout public » disponible.
+        base = [age for code, age in _KID_BASE_US.items() if code in us_codes]
+        if base:
+            return max(base)
+        # 3c. PG/TV-PG seuls : clemence Animation/Family (regle b).
+        if us_codes & _KID_US_CERTS:
+            if card_genre_dict_is_kid(genres):
+                return 7
+            return 13
+        # codes US inconnus (« Not Rated »...) : repli ci-dessous.
+
+    # 4/5. Pas de decision US : marche numerique (FR/GB...) puis genres.
+    if cert_list:
+        strict = age_from_certifications(cert_list)
+        if strict != 18:
+            return strict
+    return age_fallback_from_genres(genres)
+
+
+def _adult_proof_age(certs):
+    """Age releve par les codes adultes univoques (0 si aucun)."""
+    top = 0
+    for cert in certs or []:
+        rating = str(cert).partition(":")[2].strip().upper()
+        if rating in _ADULT_ONLY_RATINGS:
+            age, _ = _rating_to_age(cert)
+            if age:
+                top = max(top, age)
+    return top
+
+
+# Genres enfant (EN + FR) : les cartes GraphQL portent « Animation »/« Family »
+# (EN), les fiches traduites « Animation »/« Famille » (FR). Mission P1 : les
+# deux formes doivent compter pour la clemence (b).
+_KID_GENRES_ALL = {
+    "animation", "family", "famille", "familial", "jeunesse", "kids", "kid",
+    "enfant", "enfants", "dessin anime", "dessin animé", "puppet", "marionnette",
+}
+
+_ADULT_GENRES_FR = {
+    "horror", "horreur", "épouvante", "epouvante", "thriller", "crime",
+    "policier", "war", "guerre", "érotique", "erotique", "erotic", "adult",
+    "film-noir", "pornographi",
+}
+
+
+def _genre_list(genres):
+    out = []
+    for g in genres or []:
+        s = str(g).strip().lower()
+        if s:
+            out.append(s)
+    return out
+
+
+def card_genre_dict_is_kid(genres):
+    """True si un genre est Animation/Family (EN ou FR)."""
+    return any(g in _KID_GENRES_ALL for g in _genre_list(genres))
+
+
+def age_fallback_from_genres(genres):
+    """Repli par genres quand aucune classification exploitable (miroir PWA
+    age-rating.ts) : genre adulte -> 18, genre enfant -> 0, sinon 16."""
+    gs = _genre_list(genres)
+    if not gs:
+        return 18
+    for g in gs:
+        if g in _ADULT_GENRES_FR or any(k in g for k in ("horror", "horreur", "thriller", "guerre", "war", "érotique", "erotic")):
+            return 18
+    if card_genre_dict_is_kid(gs):
+        return 0
+    return 16
 
 def wants_kids_gate():
     """Lit kids/max_age de la requete Flask. Retourne max_age (int) ou None."""
@@ -277,12 +418,13 @@ def card_is_adult_by_genre(card):
 
 
 # Genres « enfants » pour composer les pools Enfant : l'Intersection avec les
-# genres de la carte suffit (les cartes GraphQL portent deja leurs genres).
-_KID_POOL_GENRES = {"animation", "family"}
+# genres de la carte suffit. Mission P1 : les fiches traduites portent des
+# genres FR (« Famille ») — les deux langues comptent.
+_KID_POOL_GENRES = {"animation", "family", "famille", "familial", "jeunesse", "kids", "kid", "enfant", "enfants"}
 
 
 def card_is_kid_genre(card):
-    """True si la carte porte un genre enfant (animation/family)."""
+    """True si la carte porte un genre enfant (animation/family, EN ou FR)."""
     for g in card.get("genres") or []:
         if str(g).strip().lower() in _KID_POOL_GENRES:
             return True
@@ -303,9 +445,19 @@ def filter_cards_by_genre(cards, max_age):
 
 
 def title_allowed(details, max_age):
-    """True si la fiche complete est autorisee pour l'age donne (classification stricte)."""
+    """True si la fiche (ou la carte porteuse de certifications) est autorisee.
+
+    Mission P1 (QA 2026-12-18) : pour un profil <= 12 ans, la regle est celle
+    de `kid_title_age` (clemence Animation/Family + codes <= PG, CSM decide
+    quand il est connu). Les profils 13-17 gardent la barriere stricte du
+    marche primaire (CHANTIER 5 : PG = 13).
+    """
     if max_age is None:
         return True
+    if max_age <= 12:
+        return kid_title_age(
+            details.get("certifications"), details.get("genres"), details.get("csm_age")
+        ) <= max_age
     return age_from_certifications(details.get("certifications")) <= max_age
 
 

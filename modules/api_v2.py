@@ -365,6 +365,19 @@ def title(token):
     if not details:
         return jsonify({"error": "titre introuvable"}), 404
     max_age = kids_gate.wants_kids_gate()
+    if max_age is not None:
+        # Mission P1 (regle a) : l'age CSM est consulte sur la fiche (1 seul
+        # appel, cache 7 j) et porte dans la reponse : le client l'utilise
+        # pour la meme decision (parite garde client / barriere serveur).
+        # Fiche CSM absente ou amont indisponible -> csm_age reste absent et
+        # la classification IMDb decide seule (ne bloque JAMAIS).
+        try:
+            age = csm.csm_age(details.get("title"), details.get("kind"), details.get("year"))
+        except Exception:
+            log.exception("csm fiche en echec")
+            age = None
+        if age is not None:
+            details["csm_age"] = age
     if max_age is not None and not kids_gate.title_allowed(details, max_age):
         # Fiche interdite pour ce profil : on ne renvoie ni affiche ni synopsis.
         return _private(jsonify({"error": "contenu non adapte", "kids_blocked": True})), 403

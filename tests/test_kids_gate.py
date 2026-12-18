@@ -325,3 +325,82 @@ class TestChantier2SectionsOfficielles:
         }
         card = imdb_extra._official_card(raw, "toy story")
         assert card is not None and card["imdb_id"] == "tt0114709"
+
+
+# ---------------------------------------------------------------------------
+# MISSION P1 (QA 2026-12-18) — « le filtre Enfant bloque des dessins animes
+# legitimes ». kid_title_age : Toy Story 5 (US:PG + Animation), Phineas and
+# Ferb (TV-G/TV-Y7/TV-PG melanges), Hexed... doivent passer a 12 ans ; Death
+# Note (TV-14), Black Clover (TV-14 + TV-PG), Pride and Prejudice (PG non
+# anime) restent bloques. Donnees reelles relevees en prod le 2026-12-18.
+# ---------------------------------------------------------------------------
+class TestMissionP1KidTitleAge:
+    TS5_CERTS = ["US:PG", "FR:Tous publics"]
+    TS5_GENRES = ["Animation", "Aventure", "Comedie", "Famille", "Fantastique"]
+
+    def test_toy_story_5_pg_animation_visible_a_12(self):
+        assert kids_gate.kid_title_age(self.TS5_CERTS, self.TS5_GENRES) == 7
+
+    def test_hexed_pg_sans_fr_visible_a_12(self):
+        assert kids_gate.kid_title_age(["US:PG"], ["Animation", "Famille"]) == 7
+
+    def test_phineas_codes_melanges_note_de_base(self):
+        # TV-G + TV-G + TV-Y7 + TV-PG : la note de base (7) gagne, le TV-PG
+        # d'un special ne releve pas la serie entiere.
+        age = kids_gate.kid_title_age(
+            ["US:TV-G", "US:TV-G", "US:TV-Y7", "US:TV-PG"],
+            ["Animation", "Comedie", "Famille"],
+        )
+        assert age == 7
+
+    def test_looney_tunes_tv_pg_avec_tv_y7(self):
+        assert kids_gate.kid_title_age(
+            ["US:TV-PG", "US:TV-PG", "US:TV-PG", "US:TV-Y7"],
+            ["Animation", "Comedie"],
+        ) == 7
+
+    def test_death_note_tv14_bloque(self):
+        assert kids_gate.kid_title_age(["US:TV-14"], ["Animation", "Mystery"]) == 18
+
+    def test_black_clover_tv14_tv_pg_bloque(self):
+        assert kids_gate.kid_title_age(["US:TV-14", "US:TV-PG"], ["Animation", "Action"]) == 18
+
+    def test_pride_and_prejudice_pg_non_anime_bloque_a_12(self):
+        assert kids_gate.kid_title_age(["US:PG"], ["Drama", "Romance"]) == 13
+
+    def test_dexter_tv_ma_aucune_clemence(self):
+        assert kids_gate.kid_title_age(["US:TV-MA", "FR:-16"], ["Crime", "Drama"]) == 18
+
+    def test_csm_decide_seul_regle_a(self):
+        assert kids_gate.kid_title_age(["US:PG-13"], ["Animation"], csm_age=10) == 10
+        assert kids_gate.kid_title_age(["US:TV-Y7"], ["Animation"], csm_age=16) == 16
+
+    def test_code_adulte_gagne_contre_csm_faible(self):
+        assert kids_gate.kid_title_age(["US:TV-MA"], ["Drama"], csm_age=10) == 18
+
+    def test_vide_fail_closed(self):
+        assert kids_gate.kid_title_age([], []) == 18
+        assert kids_gate.kid_title_age(None, None) == 18
+
+    def test_marche_non_us(self):
+        assert kids_gate.kid_title_age(["FR:Tous publics"], ["Animation"]) == 0
+        assert kids_gate.kid_title_age(["FR:-12"], ["Comedie"]) == 12
+
+    def test_title_allowed_branche_par_age_profil(self):
+        details = {"certifications": self.TS5_CERTS, "genres": self.TS5_GENRES}
+        assert kids_gate.title_allowed(details, 12) is True
+        # 13-16 : barriere stricte du marche primaire conservee (PG = 13).
+        assert kids_gate.title_allowed({"certifications": ["US:PG"], "genres": ["Drama"]}, 12) is False
+        assert kids_gate.title_allowed({"certifications": ["US:PG"], "genres": ["Drama"]}, 13) is True
+        assert kids_gate.title_allowed({"certifications": ["US:TV-MA"], "genres": ["Crime"]}, 16) is False
+
+    def test_we_bare_bears_tv14_dans_le_melange_bloque(self):
+        assert kids_gate.kid_title_age(
+            ["US:TV-Y7", "US:TV-14", "US:TV-Y", "US:TV-G", "US:TV-PG"],
+            ["Animation", "Comedie", "Famille"],
+        ) == 18
+
+    def test_card_is_kid_genre_fr_et_en(self):
+        assert kids_gate.card_is_kid_genre({"genres": ["Animation", "Family"]}) is True
+        assert kids_gate.card_is_kid_genre({"genres": ["Animation", "Famille"]}) is True
+        assert kids_gate.card_is_kid_genre({"genres": ["Drama"]}) is False
