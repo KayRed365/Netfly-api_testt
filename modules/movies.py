@@ -198,8 +198,15 @@ def extract_movie_complete(movie_url):
         if not film_data:
             return {"error": "Données du film introuvables"}
 
-        film_id_match = re.search(r'/(\d+)-', movie_url)
-        film_id = film_id_match.group(1) if film_id_match else None
+        # CHANTIER 11 (QA 2026-12-18) : le site sert désormais les fiches en
+        # `index.php?newsid=<id>` — l'ancienne regex `/(\d+)-` (URL slug)
+        # ne matchait plus : film_id=None -> aucun appel film_api.php ->
+        # `streaming: []` sur TOUTES les fiches films (18/18 films du moment).
+        # L'ID réel est publié par la page elle-même : #film-data[data-newsid].
+        film_id = film_data.get('data-newsid')
+        if not film_id:
+            film_id_match = re.search(r'/(\d+)-', movie_url) or re.search(r'newsid=(\d+)', movie_url)
+            film_id = film_id_match.group(1) if film_id_match else None
 
         movie_info["cover"] = film_data.get('data-affiche')
         if not movie_info["cover"]:
