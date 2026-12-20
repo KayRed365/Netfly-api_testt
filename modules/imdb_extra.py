@@ -152,6 +152,14 @@ CHARTS = {
     "popular_series": "MOST_POPULAR_TV_SHOWS",
     "top_movies": "TOP_RATED_MOVIES",
     "top_series": "TOP_RATED_TV_SHOWS",
+    # P1-10 (mission Phase 2.1, 20/12) : les rangées « Films du moment » /
+    # « Séries du moment » de la PWA demandent trending_movies /
+    # trending_series — absents de cette table, l'API répondait
+    # « classement inconnu » (400) et les rangées tombaient à 0 (mesuré
+    # réel). Probe 19/12 : les types MOVIEMETER_* sont rejetés par
+    # caching.graphql.imdb.com (400) — « du moment » = most popular IMDb.
+    "trending_movies": "MOST_POPULAR_MOVIES",
+    "trending_series": "MOST_POPULAR_TV_SHOWS",
 }
 
 # Rangees Enfant : pool par recherche avancee IMDb (popularite + Animation/

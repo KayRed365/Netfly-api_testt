@@ -250,6 +250,15 @@ def charts():
             # rapetisser le pool, sinon les rangees kids repassent sous
             # 20 titres. Chaque rangee renvoie au plus 60 cartes (2 x limit).
             cards = imdb_extra.chart(name, limit=30, max_age=max_age)
+        elif max_age is not None and name in ("trending_movies", "trending_series"):
+            # P1-10 + 2.3 (mission 20/12) : « Films du moment » / « Séries
+            # du moment » d'un profil Enfant. La rangée vient du classement
+            # most-popular IMDb (kind pur), puis — si le filtre Enfant la
+            # vide (PG -> 13, preuve adulte) — est remise au niveau depuis
+            # les pools Enfant curés, avec filtre kind STRICT et
+            # dédoublonnage id + titre (fin des doublons « Le Grinch » et
+            # des courts-métrages/« Cartoon Network City » en Films).
+            cards = imdb_extra.chart(name, limit=_limit(40))
         elif max_age is not None and max_age <= 12 and name in ("top_movies", "top_series"):
             # CHANTIER 2 (QA 2026-12-17) : « Les mieux notés » d'un profil
             # restreint n'est PAS le classement TOP_RATED general — preuve
@@ -273,7 +282,52 @@ def charts():
         log.exception("chart IMDb en echec")
         return jsonify({"error": "classement indisponible"}), 502
     cards = _kids_filter(cards, max_age, kid_pool=is_kids_row)
-    translate.translate_fields(cards, ["synopsis"], _lang())
+    # P1-10 + 2.3 : rangées « du moment » Enfant garanties >= 10 titres,
+    # PURS (film OU série — jamais court-métrage, clip, vidéo, featurette)
+    # et sans doublon (id IMDb OU titre normalisé — deux « Le Grinch »
+    # adjacents = un seul film affiché).
+    if max_age is not None and name in ("trending_movies", "trending_series"):
+        want_kind = "movie" if name == "trending_movies" else "series"
+
+        def _tkey(card):
+            t = (card.get("title") or card.get("original_title") or "")
+            t = t.lower().replace(" ", "")
+            return "".join(ch for ch in t if ch.isalnum())
+
+        seen_ids = {c.get("imdb_id") for c in cards}
+        seen_titles = set()
+        pure = []
+        for c in cards:
+            if (c.get("kind") or "") != want_kind:
+                continue
+            tk = _tkey(c)
+            if tk in seen_titles:
+                continue
+            seen_titles.add(tk)
+            pure.append(c)
+        cards = pure
+        if len(cards) < 10:
+            for pool_name in ("kids_pixar", "kids_disney", "kids_animation", "kids_cartoons"):
+                try:
+                    extra = imdb_extra.chart(pool_name, limit=30, lang=_lang(), max_age=max_age)
+                except Exception:
+                    continue
+                for c in extra:
+                    if len(cards) >= 12:
+                        break
+                    if (c.get("kind") or "") != want_kind:
+                        continue
+                    if c.get("imdb_id") in seen_ids:
+                        continue
+                    tk = _tkey(c)
+                    if tk in seen_titles:
+                        continue
+                    seen_ids.add(c.get("imdb_id"))
+                    seen_titles.add(tk)
+                    cards.append(c)
+                if len(cards) >= 10:
+                    break
+    translate.translate_fields(cards[:24], ["synopsis"], _lang())
     return _respond_list("name", name, cards, 3600, max_age)
 
 
@@ -397,6 +451,21 @@ def title(token):
     if max_age is not None:
         return _private(jsonify(payload))
     return _cached(jsonify(payload), 3600)
+
+
+@bp.get("/title/<token>/external")
+def title_external(token):
+    """Feature C (mission Phase 2) : identifiant IMDb d'un jeton nf_.
+
+    Les addons Stremio (Torrentio/MediaFusion/Comet) indexent par IMDb —
+    le BFF a besoin du tt… correspondant au jeton affiché. strip_title ne
+    sort AUCUN identifiant externe ; cet endpoint ne renvoie QUE imdb_id +
+    kind, jamais d'URL d'hébergeur.
+    """
+    ref, error = _title_or_404(token)
+    if error:
+        return error
+    return _cached(jsonify({"imdb_id": ref["imdb_id"], "kind": ref.get("kind") or "movie"}), 600)
 
 
 @bp.get("/title/<token>/seasons")
