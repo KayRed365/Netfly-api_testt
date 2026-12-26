@@ -24,6 +24,13 @@ def title_token(imdb_id, kind):
 def resolve_title(token):
     reference = netfly_id.decode(token)
     if not reference or not reference.startswith("t|"):
+        # Phase 5.4 (P0-2) — recherche par ID IMDb : un ID brut « tt0123456 »
+        # collé dans la barre de recherche est accepté directement. C'est une
+        # ENTREE (jamais une sortie) : aucune fuite — les réponses passent
+        # toujours par strip_title / remember_titles qui ré-encodent les ids.
+        raw = str(token or "").strip().lower()
+        if _IMDB_RE.match(raw):
+            return {"imdb_id": raw, "kind": "movie"}
         return None
     parts = reference.split("|")
     if len(parts) != 3 or not _IMDB_RE.match(parts[1]) or parts[2] not in _KINDS:
