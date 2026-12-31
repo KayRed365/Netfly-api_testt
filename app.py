@@ -74,6 +74,11 @@ MODULES_LOADED = True
 STARTED_AT = time.time()
 
 app = Flask(__name__)
+
+# API v2 canonique IMDb (catalogue, charts, recherche, fiches et lecture).
+# Le blueprint et ses contrôles d'accès restent côté serveur ; aucune clé client.
+from modules.api_v2 import bp as api_v2_bp
+app.register_blueprint(api_v2_bp)
 # CORS : liste explicite si ALLOWED_ORIGINS est défini, sinon comportement actuel conservé
 # (la PWA temporaire doit continuer à fonctionner pendant la transition vers le BFF).
 CORS(app, origins=ALLOWED_ORIGINS or "*")
